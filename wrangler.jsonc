@@ -1,0 +1,7 @@
+// Página de espacios para patrocinadores del Inter: Worker solo con archivos estáticos (la raíz de este repo)
+{
+  "name": "espacios-inter",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./" },
+  "workers_dev": true
+}

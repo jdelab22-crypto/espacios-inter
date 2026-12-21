@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Espacios del Inter · Sede y Estadio</title>
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="Recorrido 3D para marcas de una sede deportiva de fútbol y un estadio, con portada en video de dron. La cámara vuela entre edificios, canchas y tribunas, y se marcan en dorado los espacios publicitarios disponibles: vallas de 6 por 6 metros en las mallas, valla LED, vallas fijas y dummies. Estilo negro, blanco y dorado; parecido a un mapa comercial de inventario o una visita virtual.">
+<meta name="description" content="Recorre en 3D la sede del Inter de Bogotá y el Metropolitano de Techo y mira dónde puede ir tu marca: vallas, LED, dummies, palcos y más.">
+<link rel="icon" href="media/escudo-beige.png">
+<link rel="preload" href="fuentes/OwnersXXNarrow-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="espacios.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+
+<header class="cabecera">
+  <a class="marca" href="#" data-inicio><img src="media/escudo-beige.png" alt="Inter de Bogotá" width="34" height="34"><span>Espacios Inter</span></a>
+  <div class="pestanas" role="tablist" aria-label="Lugar">
+    <button role="tab" id="tab-sede" aria-selected="true" aria-controls="escenario" data-seccion="sede"><b>01</b> La Sede</button>
+    <button role="tab" id="tab-estadio" aria-selected="false" aria-controls="escenario" data-seccion="estadio" tabindex="-1"><b>02</b> El Estadio</button>
+    <span class="pestanas-barra" aria-hidden="true"></span>
+  </div>
+  <button class="propuesta-boton" data-propuesta-abrir aria-label="Mi propuesta"><span class="pb-txt">Mi propuesta</span> <b data-propuesta-n>0</b></button>
+</header>
+
+<!-- mi propuesta: los espacios que le interesan a la marca, para copiar y mandar al Inter -->
+<aside class="propuesta" data-propuesta hidden aria-labelledby="propuesta-titulo">
+  <div class="propuesta-cabeza">
+    <div><p class="micro">Inter de Bogotá · Patrocinios</p><h3 id="propuesta-titulo" tabindex="-1">Mi propuesta</h3></div>
+    <button class="cerrar" data-propuesta-cerrar aria-label="Cerrar">✕</button>
+  </div>
+  <p class="propuesta-vacia" data-propuesta-vacia>Todavía no hay espacios. Recorre la sede y el estadio y toca <b>Me interesa</b> en los que quieras para tu marca.</p>
+  <ol class="propuesta-lista" data-propuesta-lista></ol>
+  <div class="propuesta-acciones" data-propuesta-acciones hidden>
+    <button class="boton" data-propuesta-copiar>Copiar la lista</button>
+    <button class="boton boton-linea" data-propuesta-vaciar>Vaciar</button>
+  </div>
+  <p class="propuesta-nota" data-propuesta-nota>Copia la lista y mándala al área comercial del Inter. Queda guardada en este navegador.</p>
+</aside>
+
+<section class="portada" data-portada aria-label="Portada">
+  <video class="portada-video" src="media/videos/portada-sede.mp4" poster="media/sede/portada.jpg" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
+  <div class="portada-texto">
+    <p class="ante">Inter de Bogotá · Patrocinios</p>
+    <h1>Tu marca en la casa del Inter</h1>
+    <p class="portada-bajada">Recorre en 3D la sede y el Metropolitano de Techo y mira, espacio por espacio, dónde puede ir tu marca.</p>
+    <div class="portada-acciones">
+      <button class="boton" data-entrar="sede">Recorrer la sede <span class="flecha" aria-hidden="true">→</span></button>
+      <button class="boton boton-linea" data-entrar="estadio">Recorrer el estadio <span class="flecha" aria-hidden="true">→</span></button>
+    </div>
+  </div>
+  <dl class="portada-cifras">
+    <div><dt>Sede</dt><dd>24</dd><span>vallas de 6 × 6 m</span></div>
+    <div><dt>Estadio</dt><dd>90 m</dd><span>de valla LED</span></div>
+    <div><dt>Estadio</dt><dd>24 + 4</dd><span>vallas fijas y dummies</span></div>
+  </dl>
+</section>
+
+<main id="explorar">
+  <section class="intro" data-intro>
+    <p class="ante" data-ante></p>
+    <h2 data-titulo></h2>
+    <p class="bajada" data-bajada></p>
+  </section>
+
+  <div class="escenario" id="escenario" role="tabpanel" aria-labelledby="tab-sede" data-escenario>
+    <canvas class="lienzo" data-lienzo="sede" aria-label="Maqueta 3D de la sede. Arrastra para girar."></canvas>
+    <canvas class="lienzo" data-lienzo="estadio" aria-label="Estadio Metropolitano de Techo en 3D. Arrastra para girar." hidden></canvas>
+    <div class="cargando" data-cargando><span class="micro">Cargando la maqueta</span><span class="barra"><i></i></span></div>
+    <div class="rotulos" data-rotulos aria-hidden="true"></div>
+    <button class="volver" data-volver hidden><span class="flecha" aria-hidden="true">←</span> <span data-volver-texto>Volver</span></button>
+    <div class="filtros" data-filtros role="group" aria-label="Mostrar espacios" hidden></div>
+    <!-- tarjeta del lugar: pequeña, para que el lugar se vea; el texto largo queda en "Detalles" -->
+    <div class="tarjeta" data-tarjeta hidden>
+      <p class="micro" data-t-ante></p>
+      <p class="tarjeta-nombre" data-t-nombre></p>
+      <p class="tarjeta-dato" data-t-dato></p>
+      <div class="tarjeta-acciones">
+        <button class="t-boton" data-t-dentro hidden>Ver por dentro</button>
+        <button class="t-boton" data-t-marca hidden>Prueba tu marca</button>
+        <button class="t-boton linea" data-t-quiero hidden>Me interesa</button>
+        <button class="t-boton linea" data-t-cerca hidden>Acercarse</button>
+        <button class="t-boton linea" data-t-detalles hidden>Detalles</button>
+      </div>
+    </div>
+    <p class="pista" data-pista hidden>Arrastra para mirar alrededor</p>
+    <div class="interior" data-interior hidden>
+      <div class="interior-marco" data-i-marco></div>
+      <div class="interior-zonas" data-i-puntos role="group" aria-label="Partes del lugar"></div>
+      <p class="interior-pie" data-i-pie></p>
+      <button class="interior-salir" data-i-salir>Ver maqueta</button>
+    </div>
+    <button class="paso paso-ant" data-paso="-1" hidden aria-label="Instalación anterior"><span class="flecha" aria-hidden="true">←</span><span class="paso-nombre"></span></button>
+    <button class="paso paso-sig" data-paso="1" hidden aria-label="Instalación siguiente"><span class="paso-nombre"></span><span class="flecha" aria-hidden="true">→</span></button>
+    <div class="etiqueta" data-etiqueta hidden>
+      <p class="micro" data-e-ante></p>
+      <p class="etiqueta-nombre" data-e-nombre></p>
+      <p class="etiqueta-dato" data-e-dato></p>
+    </div>
+    <aside class="ficha" data-ficha hidden aria-labelledby="ficha-titulo">
+      <div class="ficha-cabeza">
+        <div>
+          <p class="micro" data-f-ante></p>
+          <h3 id="ficha-titulo" data-f-titulo tabindex="-1"></h3>
+        </div>
+        <button class="cerrar" data-cerrar aria-label="Cerrar">✕</button>
+      </div>
+      <figure class="galeria" data-galeria hidden>
+        <div class="galeria-vacia disponible"><span class="micro" data-g-vacia-titulo>Espacio disponible</span><span data-g-vacia-texto></span></div>
+      </figure>
+      <p class="ficha-texto" data-f-texto></p>
+      <p class="micro ficha-sub">Para marcas</p>
+      <ul class="marcas" data-f-marcas></ul>
+      <dl class="datos" data-f-datos></dl>
+      <section class="editor" data-editor hidden aria-label="Patrocinador del espacio">
+        <div class="editor-cabeza"><p class="micro">Prueba tu marca aquí</p><span class="editor-estado" data-ed-estado>Disponible</span></div>
+        <div class="editor-recientes" data-ed-recientes></div>
+        <label class="campo"><span>Marca</span><input data-ed-marca type="text" maxlength="40" placeholder="Nombre de la marca" autocomplete="off"></label>
+        <div class="editor-fila">
+          <label class="campo color"><span>Fondo</span><input data-ed-fondo type="color" value="#ffffff"></label>
+          <label class="campo color"><span>Letra</span><input data-ed-texto type="color" value="#111111"></label>
+          <label class="campo logo"><span data-ed-logo-txt>Subir logo</span><input data-ed-logo type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp"></label>
+          <button class="editor-quitar" data-ed-quitar-logo hidden>Quitar logo</button>
+        </div>
+        <div class="editor-acciones">
+          <button class="boton-ed" data-ed-grupo hidden></button>
+          <button class="boton-ed sec" data-ed-quiero>Me interesa</button>
+          <button class="boton-ed sec" data-ed-liberar hidden>Quitar marca</button>
+        </div>
+        <p class="editor-nota" data-ed-nota>Se ve al instante en la maqueta y queda guardado en este navegador.</p>
+      </section>
+    </aside>
+  </div>
+
+  <div class="resumen" data-resumen></div>
+  <nav class="lista" data-lista aria-label="Espacios"></nav>
+  <p class="nota" data-nota></p>
+</main>
+
+<noscript><p class="sin-js">Esta página necesita JavaScript para mostrar las maquetas 3D.</p></noscript>
+<script type="module" src="espacios.js"></script>
+</body>
+</html>
