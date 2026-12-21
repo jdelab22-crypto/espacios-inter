@@ -19,9 +19,11 @@ export const PROYECTORES = [
   { foto: 'occidental-sur.jpg',        pos: [24, -40, 54], mira: [-60, -42, 6], fov: 40 },
 ];
 
-export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES, base = new URL('../media/estadio-3d/', import.meta.url), borde = 0.025, fondo = true, desvanecer = false, grado = null }) {
+export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES, base = new URL('../media/estadio-3d/', import.meta.url), borde = 0.025, fondo = true, desvanecer = false, grado = null, sinFoto = null }) {
   // grado: corrección de color final (balance de blancos, saturación, contraste, brillo) sobre fotos y maqueta
   // fondo: el primer proyector (la foto cenital) cubre lo que no ven los otros dos.
+  // sinFoto: rectángulo [x0, y0, x1, y1] (coordenadas locales) donde no se pinta foto: algo que ya no existe
+  // y las fotos todavía muestran (las gradas que tenía la esquina de la pantalla) queda en maqueta.
   // desvanecer: lejos de toda cámara con foto, la foto se apaga y queda la maqueta (sin manchas estiradas).
   const cargador = new THREE.TextureLoader();
   const U = {
@@ -30,6 +32,7 @@ export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES
     uPos0: { value: new THREE.Vector3() }, uPos1: { value: new THREE.Vector3() },
     uW0: { value: 0 }, uW1: { value: 0 }, uFuerza: { value: 1 }, uSillasProy: { value: 1 }, uResaltada: { value: -1 },
     uBalance: { value: new THREE.Vector3(...(grado?.balance || [1, 1, 1])) }, uGrado: { value: new THREE.Vector3(grado?.saturacion ?? 1, grado?.contraste ?? 1, grado?.brillo ?? 1) }, uVerde: { value: grado?.verde ?? 0 },
+    uSinFoto: { value: new THREE.Vector4(...(sinFoto || [1e9, 1e9, -1e9, -1e9])) },
   };
   const negra = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); negra.needsUpdate = true;
 
@@ -105,7 +108,7 @@ export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES
             #endif
             uniform sampler2D uFoto0, uFoto1, uDist0, uDist1, uFotoB, uDistB;
             uniform mat4 uVP0, uVP1, uVPB; uniform vec3 uPos0, uPos1, uPosB;
-            uniform float uW0, uW1, uFuerza, uSillasProy, uResaltada; uniform vec3 uBalance, uGrado; uniform float uVerde;
+            uniform float uW0, uW1, uFuerza, uSillasProy, uResaltada; uniform vec3 uBalance, uGrado; uniform float uVerde; uniform vec4 uSinFoto;
             float cubre(mat4 vp, vec3 pos, sampler2D dist, out vec2 uv) {
               uv = vec2(0.0);
               vec4 c = vp * vec4(vMundo, 1.0);
@@ -118,7 +121,8 @@ export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES
               return smoothstep(0.0, ${borde.toFixed(4)}, min(e.x, e.y));
             }`)
           .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
-            if (uFuerza > 0.0) {
+            bool sinFoto = vMundo.x > uSinFoto.x && -vMundo.z > uSinFoto.y && vMundo.x < uSinFoto.z && -vMundo.z < uSinFoto.w;
+            if (uFuerza > 0.0 && !sinFoto) {
               vec2 uv0, uv1;
               float c0 = uW0 * cubre(uVP0, uPos0, uDist0, uv0);
               float c1 = uW1 * cubre(uVP1, uPos1, uDist1, uv1);
@@ -163,7 +167,7 @@ export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES
       const d = camara.position.distanceTo(p.centro);
       return { i, s: Math.pow(a, 6) / Math.pow(1 + d / 45, 2) };
     }).sort((x, y) => y.s - x.s);
-    const [a, b] = puntajes, total = a.s + b.s || 1;
+    const [a, b = { i: puntajes[0].i, s: 0 }] = puntajes, total = a.s + b.s || 1; // con un solo proyector, el segundo no pesa
     const pa = proy[a.i], pb = proy[b.i];
     U.uFoto0.value = pa.tex; U.uDist0.value = pa.rt.texture; U.uVP0.value.copy(pa.vp); U.uPos0.value.copy(pa.centro);
     U.uFoto1.value = pb.tex; U.uDist1.value = pb.rt.texture; U.uVP1.value.copy(pb.vp); U.uPos1.value.copy(pb.centro);

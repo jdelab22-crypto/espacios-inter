@@ -21,12 +21,7 @@ export const SEGMENTOS = [
     pasillos: [5, 16, 25, 41, 57, 65],
     barandaAtras: true,
   },
-  {
-    id: 'esquina-ne', tribuna: 'norte', A: [37.6, 61.5], B: [43, 56.2], base: 1.0, bloqueInicio: 8,
-    bandejas: [{ filas: 13, huella: 0.8, contra: 0.4 }],
-    pasillos: [],
-    barandaAtras: true,
-  },
+  // la esquina nororiental (bajo la torre de la pantalla) no tiene gradas
   {
     id: 'oriental', tribuna: 'oriental', A: [43, 56], B: [43, -50], base: 1.0,
     bandejas: [{ filas: 12, huella: 0.8, contra: 0.4 }],

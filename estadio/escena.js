@@ -654,27 +654,42 @@ export async function crear(lienzo) {
 
   // ---------- fotos de Higgsfield proyectadas sobre el 3D
   malla.userData.sillas = true;
+  // sinFoto: las fotos todavía muestran gradas en la esquina de la pantalla, que no tiene: ahí queda la maqueta
   // las fotos salen cálidas y lavadas (luz de tarde): se enfrían, se satura el verde y sube el contraste
-  proy = crearProyeccion({ renderer, escena, P, grado: { balance: [0.88, 1.0, 1.32], saturacion: 1.25, contraste: 1.15, brillo: 1.06, verde: 1 } });
+  proy = crearProyeccion({ renderer, escena, P, sinFoto: [37.4, 56.4, 1e5, 1e5], grado: { balance: [0.88, 1.0, 1.32], saturacion: 1.25, contraste: 1.15, brillo: 1.06, verde: 1 } });
 
   // ---------- espacios publicitarios
-  // LED a lo largo del costado oriental (lo que ve la cámara de TV desde la Occidental),
-  // vallas fijas de 6 × 1 m detrás de cada arco y dummies (tapetes 3D) a los lados de los arcos.
+  // LED a lo largo del costado oriental (lo que ve la cámara de TV desde la Occidental), 2 espacios de vallas en la
+  // malla de la tribuna Oriental, 8 vallas fijas de 6 × 1 m detrás de cada arco, tapetes a los lados de los arcos
+  // y dummies en las dos esquinas del costado oriental (donde más se ponen), girados hacia la cámara de TV.
   const espacios = [], zonas = [], resaltes = crearResaltes();
   const led = crearEspacio({ id: 'led', centro: P(38.4, 0, 0.62), normal: new THREE.Vector3(-1, 0, 0), ancho: 90, alto: 1.1, numero: 'VALLA LED', medida: '90 m', tipo: 'led' });
   espacios.push(led);
+  for (const [k, y] of [[1, 26], [2, -26]]) {
+    espacios.push(crearEspacio({ id: `valla-or-${k}`, centro: P(42.55, y, 2.2), normal: new THREE.Vector3(-1, 0, 0), ancho: 40, alto: 1.2, numero: `OR${k}`, medida: '40 × 1,2 m', tipo: 'valla' }));
+  }
+  const VALLA_X = (k) => -24.5 + (k - 1) * 7; // 8 vallas por fondo, de occidente a oriente
   for (const [lado, y, nz] of [['n', 57.3, 1], ['s', -57.3, -1]]) {
-    for (let k = 0; k < 12; k++) {
-      const x = -33 + k * 6;
-      espacios.push(crearEspacio({ id: `valla-${lado}-${k + 1}`, centro: P(x, y, 0.55), normal: new THREE.Vector3(0, 0, nz), ancho: 5.8, alto: 1, numero: `${lado.toUpperCase()}${k + 1}`, medida: '6 × 1 m', tipo: 'valla' }));
+    for (let k = 1; k <= 8; k++) {
+      espacios.push(crearEspacio({ id: `valla-${lado}-${k}`, centro: P(VALLA_X(k), y, 0.55), normal: new THREE.Vector3(0, 0, nz), ancho: 5.8, alto: 1, numero: `${lado.toUpperCase()}${k}`, medida: '6 × 1 m', tipo: 'valla' }));
     }
   }
-  let nd = 0;
+  // un panel acostado en el gramado; "arriba" (lo que se lee) apunta en la dirección dada (local x, y)
+  const acostado = (m, dx, dy) => {
+    const L = Math.hypot(dx, dy); dx /= L; dy /= L;
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(dy, 0, dx), new THREE.Vector3(dx, 0, -dy), new THREE.Vector3(0, 1, 0)));
+  };
+  let nt = 0;
   for (const y of [55, -55]) for (const x of [-15, 15]) {
-    // tapete en el piso: lado largo paralelo a la línea de gol y el texto se lee desde el centro de la cancha
-    const s = Math.sign(y), base = new THREE.Matrix4().makeBasis(new THREE.Vector3(s, 0, 0), new THREE.Vector3(0, 0, -s), new THREE.Vector3(0, 1, 0));
-    const d = crearEspacio({ id: `dummy-${++nd}`, centro: P(x, y, 0.35), normal: new THREE.Vector3(0, 1, 0), ancho: 9, alto: 3, numero: `DUMMY ${nd}`, medida: '9 × 3 m', tipo: 'dummy' });
-    d.quaternion.setFromRotationMatrix(base); espacios.push(d);
+    // tapete a cada lado del arco: lado largo paralelo a la línea de gol, se lee desde el centro de la cancha
+    const t = crearEspacio({ id: `tapete-${++nt}`, centro: P(x, y, 0.35), normal: new THREE.Vector3(0, 1, 0), ancho: 9, alto: 3, numero: `TAPETE ${nt}`, medida: '9 × 3 m', tipo: 'tapete' });
+    acostado(t, 0, Math.sign(y)); espacios.push(t);
+  }
+  const TV = [-46, 0];
+  for (const [k, y] of [[1, 56], [-1, -56]]) {
+    const n = k > 0 ? 1 : 2, x = 31;
+    const d = crearEspacio({ id: `dummy-${n}`, centro: P(x, y, 0.4), normal: new THREE.Vector3(0, 1, 0), ancho: 9, alto: 3, numero: `DUMMY ${n}`, medida: '9 × 3 m', tipo: 'dummy' });
+    acostado(d, x - TV[0], y - TV[1]); espacios.push(d);
   }
   espacios.forEach((m) => escena.add(m));
 
@@ -683,11 +698,11 @@ export async function crear(lienzo) {
   const FONDO = { norte: 16, oriental: 11, 'occidental-norte': 24, 'occidental-sur': 22 };
   const ALTO = { norte: 10, oriental: 8, 'occidental-norte': 17, 'occidental-sur': 17 };
   for (const s of SEGMENTOS) {
-    if (s.id === 'esquina-ne') continue;
     const a = new THREE.Vector2(...s.A), b = new THREE.Vector2(...s.B), m = a.clone().add(b).multiplyScalar(0.5);
     let n = new THREE.Vector2(-(b.y - a.y), b.x - a.x).normalize(); if (n.dot(m) < 0) n.negate();
     const f = FONDO[s.id], c = m.clone().add(n.clone().multiplyScalar(f / 2 + 1));
-    zona(s.id, P(c.x, c.y, ALTO[s.id] / 2), new THREE.Vector3(a.distanceTo(b), ALTO[s.id], f), Math.atan2(b.y - a.y, b.x - a.x));
+    // la Occidental Sur se escoge por lo que tiene: la zona de comidas
+    zona(s.id === 'occidental-sur' ? 'comidas-sur' : s.id, P(c.x, c.y, ALTO[s.id] / 2), new THREE.Vector3(a.distanceTo(b), ALTO[s.id], f), Math.atan2(b.y - a.y, b.x - a.x));
   }
   zona('cancha', P(0, 0, 0.3), new THREE.Vector3(CANCHA.ancho, 0.6, CANCHA.largo));
   zona('pantalla', P(48.6, 68.6, 9), new THREE.Vector3(11, 8, 4), Math.atan2(48.6, 68.6));
@@ -703,12 +718,17 @@ export async function crear(lienzo) {
     cancha: V([-75, -70, 70], [5, 5, 0], 40),
     pantalla: V([10, 30, 22], [48, 68, 10], 42),
   });
-  for (let k = 1; k <= 12; k++) for (const [l, s] of [['n', 1], ['s', -1]]) vistas[`valla-${l}-${k}`] = V([-33 + (k - 1) * 6 - 4, s * 40, 5], [-33 + (k - 1) * 6, s * 57.3, 0.6], 36);
+  for (let k = 1; k <= 8; k++) for (const [l, s] of [['n', 1], ['s', -1]]) vistas[`valla-${l}-${k}`] = V([VALLA_X(k) - 4, s * 40, 5], [VALLA_X(k), s * 57.3, 0.6], 36);
   vistas.led = vistas.tv;
-  vistas['dummy-1'] = V([-34, 40, 14], [-15, 55, 0], 40); vistas['dummy-2'] = V([-6, 40, 14], [15, 55, 0], 40);
-  vistas['dummy-3'] = V([-34, -40, 14], [-15, -55, 0], 40); vistas['dummy-4'] = V([-6, -40, 14], [15, -55, 0], 40);
+  vistas['vallas-oriental'] = V([-8, 0, 12], [43, 0, 3], 54);
+  vistas['valla-or-1'] = V([-14, 8, 16], [42.5, 26, 2], 40); vistas['valla-or-2'] = V([-14, -8, 16], [42.5, -26, 2], 40);
+  vistas['tapete-1'] = V([-34, 40, 14], [-15, 55, 0], 40); vistas['tapete-2'] = V([-6, 40, 14], [15, 55, 0], 40);
+  vistas['tapete-3'] = V([-34, -40, 14], [-15, -55, 0], 40); vistas['tapete-4'] = V([-6, -40, 14], [15, -55, 0], 40);
+  // los dummies se miran desde el lado de la cámara de TV, que es para quien están girados
+  vistas['dummy-1'] = V([-8, 24, 16], [31, 56, 0], 38); vistas['dummy-2'] = V([-8, -24, 16], [31, -56, 0], 38);
+  vistas.dummies = V([-58, 0, 40], [28, 0, 0], 56); // como la toma de TV, abierta: los dos dummies en las esquinas
   const anclas = Object.fromEntries([...espacios, ...zonas].map((m) => [m.userData.id, m.position.clone().add(new THREE.Vector3(0, m.userData.tipo === 'zona' ? 10 : 2.2, 0))]));
-  anclas.led = P(38.4, 0, 3); anclas.cancha = P(0, 0, 2);
+  anclas.led = P(38.4, 0, 3); anclas.cancha = P(0, 0, 2); anclas['comidas-norte'] = P(0, 80, 8);
 
   proy.parchearEscena();
   proy.profundidades();

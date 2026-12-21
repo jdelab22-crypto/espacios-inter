@@ -5,6 +5,29 @@ const CLAVE = 'espacios-inter:patrocinios:v1';
 let datos = leer();
 const oyentes = new Set();
 
+// Ejemplo para que la maqueta se vea real: algunas vallas ya con marcas del Inter y de Mastercard, las demás libres.
+// Se siembran una sola vez por navegador (EJEMPLOS_V); después se cambian o se liberan como cualquier otra.
+const EJEMPLOS_V = 1;
+const LOGOS_EJEMPLO = { 'ej:escudo': 'media/marcas/escudo-inter.png', 'ej:mastercard': 'media/marcas/mastercard.svg' };
+const MARCAS = {
+  escudo: { marca: 'Inter de Bogotá', fondo: '#000000', texto: '#e9cea9', logo: 'ej:escudo' },
+  mc: { marca: 'Mastercard', fondo: '#000000', texto: '#ffffff', logo: 'ej:mastercard' },
+  mcBlanco: { marca: 'Mastercard', fondo: '#ffffff', texto: '#111111', logo: 'ej:mastercard' },
+  inter: { marca: 'INTER BOGOTÁ', fondo: '#000000', texto: '#e9cea9', logo: null },
+  web: { marca: 'INTERBOGOTA.COM', fondo: '#e9cea9', texto: '#000000', logo: null },
+};
+const EJEMPLOS = {
+  'sede:valla-1-1': 'escudo', 'sede:valla-1-2': 'mc', 'sede:valla-1-4': 'mcBlanco', 'sede:valla-1-6': 'inter',
+  'sede:valla-2-1': 'mc', 'sede:valla-2-3': 'escudo', 'sede:valla-3-2': 'web', 'sede:valla-3-5': 'mc',
+  'estadio:valla-n-1': 'mc', 'estadio:valla-n-2': 'escudo', 'estadio:valla-n-4': 'web', 'estadio:valla-n-5': 'mc', 'estadio:valla-n-7': 'inter',
+  'estadio:valla-s-2': 'mcBlanco', 'estadio:valla-s-3': 'escudo', 'estadio:valla-s-6': 'mc',
+  'estadio:tapete-1': 'mc', 'estadio:tapete-3': 'escudo',
+};
+if (datos.ejemplos !== EJEMPLOS_V) {
+  for (const [k, m] of Object.entries(EJEMPLOS)) if (!(k in datos.espacios)) datos.espacios[k] = { ...MARCAS[m] };
+  Object.assign(datos.logos, LOGOS_EJEMPLO); datos.ejemplos = EJEMPLOS_V; guardar();
+}
+
 function leer() {
   try { const d = JSON.parse(localStorage.getItem(CLAVE)); if (d?.espacios && d?.logos) return d; } catch { /* nada guardado */ }
   return { espacios: {}, logos: {} };

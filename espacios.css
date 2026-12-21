@@ -58,7 +58,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .portada-cifras span { font-size: .8125rem; color: #bdbdbd; }
 
 /* intro */
-main { scroll-margin-top: 59px; padding: 0 var(--margen) clamp(48px, 6vw, 96px); --ancho: min(100%, max(640px, calc((100svh - 260px) * 16 / 9))); }
+main { scroll-margin-top: 59px; padding: 0 var(--margen) clamp(48px, 6vw, 96px); --ancho: 100%; }
 main > * { width: var(--ancho); margin-inline: auto; }
 .intro { padding: clamp(22px, 3vw, 40px) 0 clamp(16px, 2vw, 24px); display: grid; grid-template-columns: 1fr minmax(0, 46ch); grid-template-areas: "ante ante" "titulo bajada"; column-gap: 40px; row-gap: 10px; align-items: end; }
 .intro .ante { grid-area: ante; }
@@ -68,7 +68,8 @@ main > * { width: var(--ancho); margin-inline: auto; }
 .intro.cambiando > * { opacity: 0; transform: translateY(8px); }
 
 /* escenario 16:9 con la maqueta 3D */
-.escenario { position: relative; z-index: 2; aspect-ratio: 16 / 9; overflow: hidden; background: #0b0b0b; isolation: isolate; touch-action: none; }
+/* grande: todo el ancho, y de alto lo que deja la cabecera y el título del lugar */
+.escenario { position: relative; z-index: 2; height: clamp(420px, calc(100svh - 190px), 62vw); overflow: hidden; background: #0b0b0b; isolation: isolate; touch-action: none; }
 .lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
 .lienzo:active { cursor: grabbing; }
 .escenario.encima .lienzo { cursor: pointer; }
@@ -201,7 +202,7 @@ main > * { width: var(--ancho); margin-inline: auto; }
   .escenario.con-ficha .paso-sig { transform: none; }
   .interior-salir { top: 10px; right: 10px; padding: 8px 10px; font-size: .625rem; }
       .escenario.con-ficha .interior-salir { transform: none; }
-  .escenario { aspect-ratio: 4 / 5; }
+  .escenario { height: auto; aspect-ratio: 4 / 5; }
   .portada-cifras dd { font-size: 2rem; }
   .ficha { position: fixed; top: auto; left: 0; width: 100%; height: min(84vh, 720px); z-index: 25; transform: translate3d(0, 100%, 0); }
 }
@@ -356,3 +357,22 @@ main > * { width: var(--ancho); margin-inline: auto; }
   .enlace-texto { padding: 6px 8px; }
 }
 .escenario { scroll-margin-top: 72px; }
+
+/* fotos reales con vuelta: arrastrar gira entre las tomas de dron; rueda o pellizco acercan */
+.interior.vuelta { cursor: grab; touch-action: none; }
+.interior.vuelta.girando { cursor: grabbing; }
+.interior.vuelta.acercada { cursor: move; }
+.interior.vuelta .lamina { translate: -50% -50%; transition: opacity 260ms var(--io); }
+.interior.vuelta .lamina-dentro { transform: translate3d(var(--zx, 0px), var(--zy, 0px), 0) scale(var(--zoom, 1)); transition: transform 360ms var(--out); }
+.interior.vuelta.sin-transicion .lamina-dentro { transition: none; }
+.vuelta-pista { position: absolute; right: 16px; bottom: 16px; z-index: 2; background: rgba(0,0,0,.72); color: var(--blanco); padding: 8px 14px; font-size: .6875rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; white-space: nowrap; pointer-events: none; transition: opacity var(--t-estado) var(--out); }
+.interior.acercada .vuelta-pista, .interior.girando .vuelta-pista { opacity: 0; }
+.vuelta-pista { animation: vuelta-pista-fuera 600ms var(--out) 5s forwards; }
+@keyframes vuelta-pista-fuera { to { opacity: 0; } }
+.escenario.adentro .pista { display: none; }
+/* en pantallas angostas la foto se ve entera (no recortada) y se acerca pellizcando */
+@media (max-aspect-ratio: 6 / 5) {
+  .interior.vuelta { background: var(--negro); }
+  .interior.vuelta .lamina { width: 100cqw; height: calc(100cqw * 9 / 16); }
+}
+@media (max-width: 900px) { .vuelta-pista { right: 50%; translate: 50% 0; bottom: auto; top: 58%; font-size: .5625rem; padding: 6px 10px; } }

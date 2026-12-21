@@ -174,8 +174,17 @@ export async function crear(lienzo) {
     caja(e.x0 - 1.5, e.x1 + 1.5, e.y0 - 1, e.y1 + 1, e.alto, e.alto + 0.45, M.techo).rotation.z = 0.025;
     fachada(e.x0 + 19, e.x0 + 30, e.y0 + 1, 3.6, 7.6, ventanas(4, 2));
     fachada(e.x0 + 6, e.x0 + 15, e.y0, 0.4, 3.2, ventanas(4, 1));
-    const escudo = tex(256, 320, (g, w, h) => { g.fillStyle = '#c9a24a'; g.beginPath(); g.moveTo(10, 10); g.lineTo(w - 10, 10); g.lineTo(w - 10, h * 0.6); g.quadraticCurveTo(w / 2, h, w / 2, h - 6); g.quadraticCurveTo(w / 2, h, 10, h * 0.6); g.fill(); g.fillStyle = '#111'; g.font = '700 46px Owners, sans-serif'; g.textAlign = 'center'; g.fillText('BOGOTÁ', w / 2, 120); });
-    fachada(e.x0 + 7.5, e.x0 + 12.5, e.y0, 3.6, 7.6, escudo);
+    // el escudo del club en la fachada (siempre el escudo beige)
+    // el escudo del club en la fachada (siempre el escudo beige): el fondo blanco del archivo se vuelve transparente
+    const lienzoEscudo = document.createElement('canvas'); lienzoEscudo.width = lienzoEscudo.height = 240;
+    const escudo = new THREE.CanvasTexture(lienzoEscudo); escudo.colorSpace = THREE.SRGBColorSpace; escudo.anisotropy = 8;
+    { const im = new Image(); im.onload = () => {
+      const g = lienzoEscudo.getContext('2d'); g.drawImage(im, 0, 0, 240, 240);
+      const d = g.getImageData(0, 0, 240, 240);
+      for (let i = 0; i < d.data.length; i += 4) { const a = Math.max(0, Math.min(255, (255 - Math.min(d.data[i], d.data[i + 1], d.data[i + 2])) * 3 - 30)); d.data.set([233, 206, 169, a], i); }
+      g.putImageData(d, 0, 0); escudo.needsUpdate = true;
+    }; im.src = new URL('../media/escudo-beige.png', import.meta.url).href; }
+    fachada(e.x0 + 7.8, e.x0 + 12.2, e.y0, 3.6, 8.0, escudo).material.transparent = true;
     const toldo = new THREE.Mesh(new THREE.PlaneGeometry(16, 8), M.verde); toldo.position.copy(P(e.x0 + 26, e.y0 - 3.4, 3.4)); toldo.rotation.x = -Math.PI / 2 + 0.28; toldo.castShadow = true; escena.add(toldo);
     for (const x of [18, 26, 34]) caja(e.x0 + x - 0.1, e.x0 + x + 0.1, e.y0 - 7.3, e.y0 - 7.1, 0, 2.3, M.blanco);
   }
@@ -262,9 +271,10 @@ export async function crear(lienzo) {
     // vistas orientadas como el plano de Julián: el administrativo a la izquierda y las canchas hacia la derecha
     cenital: [[83, -188, 340], [84, -188, 0], 40, null],
     general: [[-110, -190, 280], [80, -190, 0], 42, null],
-    administrativa: [[-14, -58, 18], [20, -6, 5], 44, 'administrativa.jpg'],
+    // administrativo y gradería: al llegar se ven sus fotos reales de dron (datos.js), así que aquí van sin imagen IA
+    administrativa: [[-14, -58, 18], [20, -6, 5], 44, null],
     gimnasio: [[60, -58, 18], [80, 2, 5], 42, 'gimnasio.jpg'],
-    graderia: [[118, -58, 14], [150, 0, 4], 42, 'graderia.jpg'],
+    graderia: [[118, -58, 14], [150, 0, 4], 42, null],
     canchas: [[-90, -226, 190], [85, -226, 0], 42, null],
     // cada cancha se mira desde adentro hacia su malla (cancha.jpg era de la distribución vieja: hay que rehacerla)
     ...Object.fromEntries(SEDE.canchas.map((c) => ['cancha-' + c.n, [[c.cx + 2, c.cy + 3, 12], [c.mx, c.cy, 4.5], 42, null]])),

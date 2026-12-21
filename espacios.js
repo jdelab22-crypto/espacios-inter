@@ -192,6 +192,7 @@ function pintarTarjeta() {
   T.nombre.textContent = n.nombre;
   T.dato.textContent = hoja ? n.ante : (grupoDato(n) || n.ante);
   T.dentro.hidden = !(n.interior?.length) || !interior.hidden;
+  T.dentro.textContent = n.vuelta ? 'Ver fotos' : 'Ver por dentro';
   T.marca.hidden = !hoja;
   T.quiero.hidden = !hoja; marcarQuiero(T.quiero, estado.seccion, id);
   T.cerca.hidden = hoja || !api()?.vistas[n.vista || id] || !interior.hidden;
@@ -301,6 +302,7 @@ function escalaInterior() { const m = $('[data-i-marco]'), l = m.querySelector('
 new ResizeObserver(escalaInterior).observe($('[data-i-marco]'));
 function entrar(n, { inmediato = false } = {}) {
   interiorDe = n; interiorK = 0;
+  interior.classList.toggle('vuelta', !!n.vuelta); reiniciarVista(); $('[data-i-vuelta]').hidden = !n.vuelta;
   const marco = $('[data-i-marco]'), puntos = $('[data-i-puntos]');
   marco.replaceChildren(...n.interior.map((im, i) => lamina(im, i)));
   escalaInterior(); pintarSuperficies(); interior.style.setProperty('--pan', '0px');
@@ -328,9 +330,10 @@ function verInterior(i, { hacia } = {}) {
   const antes = interiorK;
   interiorK = (i + n.interior.length) % n.interior.length;
   if (antes === interiorK) return;
+  if (n.vuelta) reiniciarVista();
   $('[data-i-marco]').querySelectorAll('.lamina').forEach((l, k) => {
     l.classList.remove('hacia', 'llega');
-    if (k === antes && hacia && !reduce) { l.style.transformOrigin = `${hacia[0]}% ${hacia[1]}%`; l.classList.add('hacia'); }
+    if (k === antes && hacia && !reduce && !n.vuelta) { l.style.transformOrigin = `${hacia[0]}% ${hacia[1]}%`; l.classList.add('hacia'); }
     if (k === interiorK && hacia && !reduce) { l.classList.add('llega'); requestAnimationFrame(() => requestAnimationFrame(() => l.classList.remove('llega'))); }
     l.classList.toggle('activa', k === interiorK);
   });
@@ -353,7 +356,7 @@ let arrastre = null, arrastro = false;
 function panMax() { const l = $('[data-i-marco] .lamina'); return l ? Math.max(0, (l.offsetWidth - interior.clientWidth) / 2) : 0; }
 function fijarPan(x) { const m = panMax(); interior.style.setProperty('--pan', Math.max(-m, Math.min(m, x)) + 'px'); return Math.max(-m, Math.min(m, x)); }
 interior.addEventListener('pointerdown', (e) => {
-  arrastro = false; if (!panMax()) return;
+  arrastro = false; if (enVuelta() || !panMax()) return;
   arrastre = { x: e.clientX, y: e.clientY, pan: parseFloat(interior.style.getPropertyValue('--pan')) || 0 };
 });
 interior.addEventListener('pointermove', (e) => {
@@ -372,7 +375,67 @@ if (!tactil && !reduce) interior.addEventListener('pointermove', (e) => {
   interior.style.setProperty('--py', (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3));
 }, { passive: true });
 $('[data-i-salir]').addEventListener('click', () => salirInterior());
-interior.addEventListener('click', (e) => { if (interiorDe?.interior.length > 1 && !e.target.closest('button, polygon')) verInterior(interiorK + 1); });
+interior.addEventListener('click', (e) => { if (!enVuelta() && interiorDe?.interior.length > 1 && !e.target.closest('button, polygon')) verInterior(interiorK + 1); });
+
+// ---------- fotos reales con vuelta (administrativo, gradería): son tomas de dron alrededor del edificio, en orden.
+// Arrastrar de lado pasa de una toma a la siguiente (como girar alrededor); rueda, pellizco o doble clic acercan,
+// y acercado se arrastra para recorrer la foto. Nunca vuelve a la maqueta hasta que se pide.
+const enVuelta = () => !!interiorDe?.vuelta && !interior.hidden;
+const VV = { z: 1, x: 0, y: 0, punteros: new Map(), giro: null, pellizco: null };
+function aplicarVista(suave = true) {
+  interior.classList.toggle('sin-transicion', !suave);
+  interior.style.setProperty('--zoom', VV.z.toFixed(4));
+  interior.style.setProperty('--zx', VV.x.toFixed(1) + 'px'); interior.style.setProperty('--zy', VV.y.toFixed(1) + 'px');
+  interior.classList.toggle('acercada', VV.z > 1.01);
+}
+function reiniciarVista() { VV.z = 1; VV.x = VV.y = 0; aplicarVista(); }
+function limitarVista() {
+  const l = $('[data-i-marco] .lamina'); if (!l) return;
+  const mx = Math.max(0, (l.offsetWidth * VV.z - interior.clientWidth) / 2), my = Math.max(0, (l.offsetHeight * VV.z - interior.clientHeight) / 2);
+  VV.x = Math.max(-mx, Math.min(mx, VV.x)); VV.y = Math.max(-my, Math.min(my, VV.y));
+}
+// acerca o aleja dejando quieto el punto (x, y) de la pantalla
+function acercar(x, y, z, suave = true) {
+  const r = interior.getBoundingClientRect(), px = x - r.left - r.width / 2, py = y - r.top - r.height / 2;
+  const qx = (px - VV.x) / VV.z, qy = (py - VV.y) / VV.z;
+  VV.z = Math.max(1, Math.min(4, z)); VV.x = px - VV.z * qx; VV.y = py - VV.z * qy;
+  limitarVista(); aplicarVista(suave);
+}
+function girar(k) {
+  const n = interiorDe; if (!n) return;
+  verInterior(Math.max(0, Math.min(n.interior.length - 1, k)));
+}
+interior.addEventListener('wheel', (e) => { if (!enVuelta()) return; e.preventDefault(); acercar(e.clientX, e.clientY, VV.z * Math.exp(-e.deltaY * 0.0016), false); }, { passive: false });
+interior.addEventListener('dblclick', (e) => { if (!enVuelta() || e.target.closest('button')) return; acercar(e.clientX, e.clientY, VV.z > 1.4 ? 1 : 2.4); });
+interior.addEventListener('pointerdown', (e) => {
+  if (!enVuelta() || e.target.closest('button')) return;
+  VV.punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (VV.punteros.size === 1) VV.giro = { x: e.clientX, y: e.clientY, vx: VV.x, vy: VV.y, k: interiorK, paso: 0 };
+  if (VV.punteros.size === 2) { const [a, b] = [...VV.punteros.values()]; VV.pellizco = { d: Math.hypot(a.x - b.x, a.y - b.y), m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }; VV.giro = null; }
+});
+interior.addEventListener('pointermove', (e) => {
+  if (!enVuelta() || !VV.punteros.has(e.pointerId)) return;
+  VV.punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (VV.pellizco && VV.punteros.size >= 2) {
+    const [a, b] = [...VV.punteros.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    VV.x += m.x - VV.pellizco.m.x; VV.y += m.y - VV.pellizco.m.y;
+    acercar(m.x, m.y, VV.z * d / Math.max(1, VV.pellizco.d), false); VV.pellizco = { d, m }; arrastro = true; return;
+  }
+  const g = VV.giro; if (!g) return;
+  const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (Math.hypot(dx, dy) > 6) { arrastro = true; interior.classList.add('girando'); }
+  if (VV.z > 1.01) { VV.x = g.vx + dx; VV.y = g.vy + dy; limitarVista(); aplicarVista(false); return; }
+  // arrastrar a la izquierda es dar la vuelta hacia la derecha del edificio
+  const umbral = Math.max(48, Math.min(150, interior.clientWidth / (interiorDe.interior.length * 1.6)));
+  const paso = Math.trunc(dx / umbral);
+  if (paso !== g.paso) { g.paso = paso; girar(g.k - paso); }
+});
+const soltarVuelta = (e) => {
+  VV.punteros.delete(e.pointerId);
+  if (VV.punteros.size < 2) VV.pellizco = null;
+  if (!VV.punteros.size) { VV.giro = null; interior.classList.remove('girando'); aplicarVista(true); }
+};
+interior.addEventListener('pointerup', soltarVuelta); interior.addEventListener('pointercancel', soltarVuelta);
 
 // ---------- flechas: pasar de una instalación a la siguiente (los hermanos del lugar actual)
 function vecinos() {
@@ -521,6 +584,8 @@ PAT.alCambiar((seccion, ids) => {
 // ---------- mi propuesta: los espacios que le interesan a la marca (se guarda en el navegador)
 const propuesta = $('[data-propuesta]'), CLAVE_P = 'espacios-inter:propuesta:v1';
 let elegidos = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_P)) || []; } catch { return []; } })();
+// los que ya no existen (el estadio cambió de vallas y dummies) se sacan
+elegidos = elegidos.filter((e) => SECCIONES[e.seccion] && (SECCIONES[e.seccion].nodos[e.id] || (e.id.startsWith('sup:') && describir(e.seccion, e.id).detalle)));
 const clave = (sec, id) => `${sec}:${id}`;
 const elegido = (sec, id) => elegidos.some((e) => clave(e.seccion, e.id) === clave(sec, id));
 function describir(sec, id) {
@@ -671,6 +736,7 @@ new IntersectionObserver(([e]) => { estado.visible = e.isIntersecting; apis[esta
 addEventListener('keydown', (e) => {
   if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.target.closest?.('[role="tab"], input, textarea')) {
     const r = esc.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
+    if (enVuelta()) { e.preventDefault(); girar(interiorK + (e.key === 'ArrowRight' ? 1 : -1)); return; }
     const b = pasos[e.key === 'ArrowRight' ? 1 : 0]; if (!b.hidden) { e.preventDefault(); b.click(); } return;
   }
   if (e.key !== 'Escape') return;
