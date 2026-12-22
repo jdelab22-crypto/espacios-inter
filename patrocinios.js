@@ -5,27 +5,34 @@ const CLAVE = 'espacios-inter:patrocinios:v1';
 let datos = leer();
 const oyentes = new Set();
 
-// Ejemplo para que la maqueta se vea real: algunas vallas ya con marcas del Inter y de Mastercard, las demás libres.
-// Se siembran una sola vez por navegador (EJEMPLOS_V); después se cambian o se liberan como cualquier otra.
-const EJEMPLOS_V = 1;
-const LOGOS_EJEMPLO = { 'ej:escudo': 'media/marcas/escudo-inter.png', 'ej:mastercard': 'media/marcas/mastercard.svg' };
-const MARCAS = {
-  escudo: { marca: 'Inter de Bogotá', fondo: '#000000', texto: '#e9cea9', logo: 'ej:escudo' },
-  mc: { marca: 'Mastercard', fondo: '#000000', texto: '#ffffff', logo: 'ej:mastercard' },
-  mcBlanco: { marca: 'Mastercard', fondo: '#ffffff', texto: '#111111', logo: 'ej:mastercard' },
-  inter: { marca: 'INTER BOGOTÁ', fondo: '#000000', texto: '#e9cea9', logo: null },
-  web: { marca: 'INTERBOGOTA.COM', fondo: '#e9cea9', texto: '#000000', logo: null },
+// Ejemplo para que la maqueta se vea real: algunas vallas ya con artes de los patrocinadores (dibujadas con código
+// en herramientas/vallas.html → media/vallas/), las demás libres. Se siembran una vez por navegador (EJEMPLOS_V);
+// después se cambian o se liberan como cualquier otra. Subir EJEMPLOS_V vuelve a sembrar (cambia solo las de ejemplo).
+const EJEMPLOS_V = 2;
+const MARCAS_EJ = {
+  mastercard: ['Mastercard', '#000000', '#ffffff'], envia: ['Envía', '#e30613', '#ffffff'], bolivariano: ['Bolivariano', '#113870', '#ffffff'],
+  kgm: ['KGM', '#0b0b0c', '#ffffff'], tada: ['TaDa', '#ffffff', '#111111'], inter: ['Inter Bogotá', '#000000', '#e9cea9'],
 };
+const ej = (marca, formato) => { const [nombre, fondo, texto] = MARCAS_EJ[marca]; return { marca: nombre, fondo, texto, logo: `ej:${marca}-${formato}`, lleno: true, ejemplo: true }; };
 const EJEMPLOS = {
-  'sede:valla-1-1': 'escudo', 'sede:valla-1-2': 'mc', 'sede:valla-1-4': 'mcBlanco', 'sede:valla-1-6': 'inter',
-  'sede:valla-2-1': 'mc', 'sede:valla-2-3': 'escudo', 'sede:valla-3-2': 'web', 'sede:valla-3-5': 'mc',
-  'estadio:valla-n-1': 'mc', 'estadio:valla-n-2': 'escudo', 'estadio:valla-n-4': 'web', 'estadio:valla-n-5': 'mc', 'estadio:valla-n-7': 'inter',
-  'estadio:valla-s-2': 'mcBlanco', 'estadio:valla-s-3': 'escudo', 'estadio:valla-s-6': 'mc',
-  'estadio:tapete-1': 'mc', 'estadio:tapete-3': 'escudo',
+  // la sede: vallas de 6 × 6 m (arte cuadrada)
+  'sede:valla-1-1': ['mastercard', 'cuadrada'], 'sede:valla-1-2': ['envia', 'cuadrada'], 'sede:valla-1-4': ['inter', 'cuadrada'], 'sede:valla-1-6': ['bolivariano', 'cuadrada'],
+  'sede:valla-2-1': ['kgm', 'cuadrada'], 'sede:valla-2-3': ['mastercard', 'cuadrada'], 'sede:valla-2-5': ['tada', 'cuadrada'],
+  'sede:valla-3-2': ['inter', 'cuadrada'], 'sede:valla-3-4': ['envia', 'cuadrada'], 'sede:valla-3-5': ['mastercard', 'cuadrada'],
+  // el estadio: vallas de 6 × 1 m detrás de los arcos, LED y tapetes
+  'estadio:led': ['mastercard', 'valla'],
+  'estadio:valla-n-1': ['mastercard', 'valla'], 'estadio:valla-n-2': ['envia', 'valla'], 'estadio:valla-n-3': ['bolivariano', 'valla'], 'estadio:valla-n-5': ['kgm', 'valla'],
+  'estadio:valla-n-6': ['inter', 'valla'], 'estadio:valla-n-7': ['tada', 'valla'],
+  'estadio:valla-s-2': ['mastercard', 'valla'], 'estadio:valla-s-3': ['tada', 'valla'], 'estadio:valla-s-4': ['envia', 'valla'], 'estadio:valla-s-6': ['bolivariano', 'valla'], 'estadio:valla-s-7': ['inter', 'valla'],
+  'estadio:valla-or-1': ['mastercard', 'valla'],
+  'estadio:tapete-1': ['mastercard', 'tapete'], 'estadio:tapete-2': ['kgm', 'tapete'], 'estadio:tapete-3': ['envia', 'tapete'],
 };
 if (datos.ejemplos !== EJEMPLOS_V) {
-  for (const [k, m] of Object.entries(EJEMPLOS)) if (!(k in datos.espacios)) datos.espacios[k] = { ...MARCAS[m] };
-  Object.assign(datos.logos, LOGOS_EJEMPLO); datos.ejemplos = EJEMPLOS_V; guardar();
+  // quita los ejemplos viejos (los de la versión 1 usaban logos 'ej:escudo' / 'ej:mastercard' o solo texto del Inter) sin tocar lo que puso el usuario
+  const VIEJOS = new Set(['ej:escudo', 'ej:mastercard']);
+  for (const [k, p] of Object.entries(datos.espacios)) if (p.ejemplo || VIEJOS.has(p.logo) || (!p.logo && ['INTER BOGOTÁ', 'INTERBOGOTA.COM'].includes(p.marca))) delete datos.espacios[k];
+  for (const [k, [m, f]] of Object.entries(EJEMPLOS)) if (!(k in datos.espacios)) { datos.espacios[k] = ej(m, f); datos.logos[`ej:${m}-${f}`] = `media/vallas/${m}-${f}.png`; }
+  datos.ejemplos = EJEMPLOS_V; guardar();
 }
 
 function leer() {
@@ -53,7 +60,7 @@ export function poner(seccion, ids, p) {
   let logo = null;
   if (p?.logo) { logo = huella(p.logo); datos.logos[logo] = p.logo; }
   for (const id of [].concat(ids)) {
-    if (p && (p.marca || p.logo)) datos.espacios[`${seccion}:${id}`] = { marca: (p.marca || '').trim(), fondo: p.fondo, texto: p.texto, logo };
+    if (p && (p.marca || p.logo)) datos.espacios[`${seccion}:${id}`] = { marca: (p.marca || '').trim(), fondo: p.fondo, texto: p.texto, logo, ...(p.lleno && logo ? { lleno: true } : {}) };
     else delete datos.espacios[`${seccion}:${id}`];
   }
   const ok = guardar();
@@ -64,7 +71,7 @@ export function poner(seccion, ids, p) {
 export function recientes() {
   const vistos = new Map();
   for (const p of Object.values(datos.espacios)) {
-    const k = `${p.marca}|${p.fondo}|${p.texto}|${p.logo}`;
+    const k = `${p.marca}|${p.fondo}|${p.texto}|${p.logo}|${!!p.lleno}`;
     if (!vistos.has(k)) vistos.set(k, { ...p, logo: p.logo ? datos.logos[p.logo] || null : null });
   }
   return [...vistos.values()].slice(-8);

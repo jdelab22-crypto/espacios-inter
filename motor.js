@@ -74,12 +74,20 @@ export function texturaEspacio({ numero = '', medida = '', tipo = 'valla', ancho
 }
 
 // panel con marca: fondo de color + logo (contenido) o el nombre en grande
-export function texturaMarca({ marca = '', fondo = '#ffffff', texto = '#111111', logo = null, ancho = 1024, alto = 512 }) {
+export function texturaMarca({ marca = '', fondo = '#ffffff', texto = '#111111', logo = null, lleno = false, proporcion = 0, ancho = 1024, alto = 512 }) {
+  // las vallas muy largas (LED, oriental) se dibujan más anchas para que el arte repetido no salga borroso
+  if (lleno && logo && proporcion > 8) ancho = Math.min(4096, ancho * 4);
   const c = document.createElement('canvas'); c.width = ancho; c.height = alto;
   const g = c.getContext('2d');
   g.fillStyle = fondo; g.fillRect(0, 0, ancho, alto);
   const mx = ancho * 0.08, my = alto * 0.14, w = ancho - mx * 2, h = alto - my * 2;
-  if (logo) {
+  if (logo && lleno) {
+    // arte de valla completa: ocupa todo el alto y se repite a lo largo si el espacio es más largo que el arte
+    // ancho del arte en píxeles según las medidas reales del espacio (la textura no siempre tiene sus proporciones)
+    const lw = ancho * (logo.width / logo.height) / (proporcion || ancho / alto);
+    if (lw >= ancho * 0.9) g.drawImage(logo, 0, 0, ancho, alto);
+    else { const n = Math.max(1, Math.round(ancho / lw)), paso = ancho / n; for (let i = 0; i < n; i++) g.drawImage(logo, i * paso, 0, paso, alto); }
+  } else if (logo) {
     const k = Math.min(w / logo.width, h / logo.height), lw = logo.width * k, lh = logo.height * k;
     g.drawImage(logo, (ancho - lw) / 2, (alto - lh) / 2, lw, lh);
   } else if (marca) {
@@ -104,7 +112,7 @@ export function crearEspacio({ id, centro, normal, ancho, alto, numero, medida, 
   m.lookAt(centro.clone().add(normal));
   if (inclinado) m.rotateX(-inclinado);
   m.renderOrder = 5;
-  m.userData = { id, tipo, base: 0.9, sinProfundidad: true, sinFoto: true, rotulo: { numero, medida, tipo, ...tam } };
+  m.userData = { id, tipo, base: 0.9, sinProfundidad: true, sinFoto: true, rotulo: { numero, medida, tipo, ...tam }, proporcion };
   mat.opacity = 0.9;
   return m;
 }
@@ -212,7 +220,7 @@ export function armar({ renderer, escena, camara, controles, lienzo, vistas, esp
       const r = m.userData.rotulo, pedido = (m.userData.pedido = (m.userData.pedido || 0) + 1);
       const logo = pat ? await cargarImagen(pat.logo) : null;
       if (pedido !== m.userData.pedido) return; // llegó otro cambio mientras cargaba el logo
-      const nueva = pat ? texturaMarca({ ...pat, logo, ancho: r.ancho, alto: r.alto }) : texturaEspacio(r);
+      const nueva = pat ? texturaMarca({ ...pat, logo, proporcion: m.userData.proporcion, ancho: r.ancho, alto: r.alto }) : texturaEspacio(r);
       m.material.map.dispose(); m.material.map = nueva; m.material.needsUpdate = true;
       m.userData.marca = pat ? pat.marca || 'Asignado' : null;
       pintarEspacios();
