@@ -58,7 +58,7 @@
   <dl class="portada-cifras">
     <div><dt>Sede</dt><dd>24</dd><span>vallas de 6 × 6 m</span></div>
     <div><dt>Estadio</dt><dd>90 m</dd><span>de valla LED</span></div>
-    <div><dt>Estadio</dt><dd>18 + 6</dd><span>vallas, tapetes y dummies</span></div>
+    <div><dt>Estadio</dt><dd>26 + 6</dd><span>vallas, tapetes y dummies</span></div>
   </dl>
 </section>
 
@@ -68,6 +68,12 @@
     <h2 data-titulo></h2>
     <p class="bajada" data-bajada></p>
   </section>
+
+  <!-- mapa: todas las partes de la sección, siempre a la vista, para saltar de una a otra -->
+  <nav class="mapa" data-mapa aria-label="Partes">
+    <div class="mapa-fila" data-mapa-1></div>
+    <div class="mapa-fila mapa-sub" data-mapa-2 hidden></div>
+  </nav>
 
   <div class="escenario" id="escenario" role="tabpanel" aria-labelledby="tab-sede" data-escenario>
     <canvas class="lienzo" data-lienzo="sede" aria-label="Maqueta 3D de la sede. Arrastra para girar."></canvas>

@@ -8,7 +8,7 @@ const oyentes = new Set();
 // Ejemplo para que la maqueta se vea real: algunas vallas ya con artes de los patrocinadores (dibujadas con código
 // en herramientas/vallas.html → media/vallas/), las demás libres. Se siembran una vez por navegador (EJEMPLOS_V);
 // después se cambian o se liberan como cualquier otra. Subir EJEMPLOS_V vuelve a sembrar (cambia solo las de ejemplo).
-const EJEMPLOS_V = 2;
+const EJEMPLOS_V = 3;
 const MARCAS_EJ = {
   mastercard: ['Mastercard', '#000000', '#ffffff'], envia: ['Envía', '#e30613', '#ffffff'], bolivariano: ['Bolivariano', '#113870', '#ffffff'],
   kgm: ['KGM', '#0b0b0c', '#ffffff'], tada: ['TaDa', '#ffffff', '#111111'], inter: ['Inter Bogotá', '#000000', '#e9cea9'],
@@ -24,7 +24,8 @@ const EJEMPLOS = {
   'estadio:valla-n-1': ['mastercard', 'valla'], 'estadio:valla-n-2': ['envia', 'valla'], 'estadio:valla-n-3': ['bolivariano', 'valla'], 'estadio:valla-n-5': ['kgm', 'valla'],
   'estadio:valla-n-6': ['inter', 'valla'], 'estadio:valla-n-7': ['tada', 'valla'],
   'estadio:valla-s-2': ['mastercard', 'valla'], 'estadio:valla-s-3': ['tada', 'valla'], 'estadio:valla-s-4': ['envia', 'valla'], 'estadio:valla-s-6': ['bolivariano', 'valla'], 'estadio:valla-s-7': ['inter', 'valla'],
-  'estadio:valla-or-1': ['mastercard', 'valla'],
+  'estadio:valla-or-1': ['mastercard', 'valla'], 'estadio:valla-or-2': ['mastercard', 'valla'], 'estadio:valla-or-4': ['envia', 'valla'],
+  'estadio:valla-or-6': ['bolivariano', 'valla'], 'estadio:valla-or-7': ['inter', 'valla'], 'estadio:valla-or-9': ['kgm', 'valla'],
   'estadio:tapete-1': ['mastercard', 'tapete'], 'estadio:tapete-2': ['kgm', 'tapete'], 'estadio:tapete-3': ['envia', 'tapete'],
 };
 if (datos.ejemplos !== EJEMPLOS_V) {

@@ -73,8 +73,26 @@ function textos() {
   $('[data-nota]').textContent = S().nota;
   volver.hidden = !n.padre;
   $('[data-volver-texto]').textContent = n.padre ? (n.padre === 'general' ? (estado.seccion === 'sede' ? 'Toda la sede' : 'Todo el estadio') : S().nodos[n.padre].nombre) : '';
-  pintarPasos();
+  pintarPasos(); pintarMapa();
   document.title = `${n === g ? '' : n.nombre + ' · '}${g.nombre} · Espacios Inter`;
+}
+// la parte de primer nivel (hija de "general") a la que pertenece un nodo, y el camino hasta él
+function camino(id) { const c = []; for (let x = id; x; x = S().nodos[x]?.padre) c.unshift(x); return c; }
+function pintarMapa() {
+  const g = S().nodos.general, ruta = camino(estado.nodo), arriba = ruta[1] || null;
+  const boton = (id, texto) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = texto;
+    if (ruta.includes(id) && (id !== 'general' || ruta.length === 1)) b.setAttribute('aria-current', id === estado.nodo ? 'page' : 'true');
+    b.addEventListener('click', () => irA(id));
+    b.addEventListener('pointerenter', () => id !== 'general' && encender(id)); b.addEventListener('pointerleave', () => encender(null));
+    return b;
+  };
+  $('[data-mapa-1]').replaceChildren(boton('general', estado.seccion === 'sede' ? 'Toda la sede' : 'Todo el estadio'), ...g.hijos.map((id) => boton(id, S().nodos[id].nombre)));
+  // segunda fila: lo que hay dentro de la parte actual (si tiene)
+  const sub = arriba && S().nodos[arriba].hijos, f2 = $('[data-mapa-2]');
+  f2.hidden = !sub;
+  if (sub) f2.replaceChildren(Object.assign(document.createElement('span'), { className: 'mapa-rotulo', textContent: S().nodos[arriba].nombre }), ...sub.map((id) => boton(id, S().nodos[id].nombre)));
+  $('[data-mapa-1] [aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
 function pintarLista() {
   const n = N();

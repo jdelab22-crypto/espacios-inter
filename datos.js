@@ -21,10 +21,6 @@ const SUPERFICIES = {
     { id: 'columna-ladrillo', nombre: 'Columna de ladrillo', medida: 'Vinilo · 1 × 3 m', q: [[24.2, 33], [29.8, 32.4], [29.8, 57.6], [24.2, 59.6]] },
     { id: 'cesped', nombre: 'Logo en el césped', medida: 'Césped · 3 × 3 m', q: [[60, 64], [76, 64], [80.5, 82], [58, 82]], piso: true },
   ],
-  'estadio-bancos': [
-    { id: 'banco-local', nombre: 'Banco local', medida: 'Espaldar · 12 × 1 m', q: [[20.2, 45], [69.8, 40.8], [69.8, 48.6], [20.2, 56.4]] },
-    { id: 'banco-visitante', nombre: 'Banco visitante', medida: 'Espaldar · 12 × 1 m', q: [[80, 40.4], [89.6, 40.2], [89.6, 45.6], [80, 47]] },
-  ],
   'estadio-comidas': [
     { id: 'tablero-1', nombre: 'Tablero 1', medida: 'Caja de luz · 2 × 1 m', q: [[20.4, 31.1], [29.4, 30.4], [29.4, 39.4], [20.4, 40.2]] },
     { id: 'tablero-2', nombre: 'Tablero 2', medida: 'Caja de luz · 3 × 1 m', q: [[34.6, 27.6], [47.8, 26.7], [47.8, 38.5], [34.6, 39.1]] },
@@ -131,7 +127,7 @@ const estadio = {
   general: {
     nombre: 'El Estadio', ante: '02 — Metropolitano de Techo', titulo: 'La casa del Inter en partido', vista: 'completo',
     texto: 'Valla LED de 90 m frente a la cámara de TV, vallas en la Oriental y detrás de los dos arcos, tapetes junto a los arcos y dummies en las esquinas. Escoge una tribuna o un espacio.',
-    hijos: ['publicidad', 'occidental-norte', 'oriental', 'norte', 'comidas', 'cancha', 'pantalla', 'accesos'],
+    hijos: ['publicidad', 'occidental-norte', 'occidental-sur', 'oriental', 'norte', 'pantalla'],
   },
   publicidad: {
     nombre: 'Publicidad en cancha', ante: 'LED, vallas, tapetes y dummies', padre: 'general', vista: 'completo',
@@ -147,9 +143,9 @@ const estadio = {
     },
   },
   'vallas-oriental': {
-    nombre: 'Vallas Oriental', ante: '2 espacios en la malla', padre: 'publicidad', publicidad: 'valla',
-    texto: 'En la malla del frente de la tribuna Oriental, al fondo de la toma principal de TV: un espacio hacia el norte y otro hacia el sur.',
-    hijos: ['valla-or-1', 'valla-or-2'],
+    nombre: 'Vallas Oriental', ante: '10 vallas en la malla', padre: 'publicidad', publicidad: 'valla',
+    texto: 'En la malla del frente de la tribuna Oriental, al fondo de la toma principal de TV: 10 vallas de 8 × 1,2 m, de norte a sur.',
+    hijos: Array.from({ length: 10 }, (_, k) => `valla-or-${k + 1}`),
   },
   'fondo-norte': {
     nombre: 'Vallas fondo norte', ante: '8 vallas de 6 × 1 m', padre: 'publicidad', publicidad: 'valla',
@@ -172,17 +168,27 @@ const estadio = {
     hijos: ['dummy-1', 'dummy-2'],
   },
   'occidental-norte': {
-    nombre: 'Occidental Norte', ante: 'Zona VIP · hoy Mastercard', padre: 'general',
+    nombre: 'Occidental Norte', ante: 'Zona VIP y comidas', padre: 'general',
+    texto: 'La tribuna local bajo el techo de concreto: arriba la zona VIP (hoy Mastercard) y abajo las tiendas de comida.',
+    hijos: ['zona-vip', 'comidas-norte'],
+  },
+  'zona-vip': {
+    nombre: 'Zona VIP', ante: 'Hoy Mastercard', padre: 'occidental-norte', vista: 'occidental-norte',
     ficha: {
-      texto: 'La tribuna local bajo el techo de concreto, con la zona VIP del estadio. Hoy la zona VIP es de Mastercard.',
+      texto: 'La zona VIP del estadio, en la Occidental Norte bajo el techo de concreto. Hoy es de Mastercard.',
       marcas: ['Naming de la zona VIP', 'Hospitality para clientes en día de partido', 'Lonas en el antepecho de la bandeja'],
-      datos: [['Techo', 'Sí'], ['Zona VIP', 'Hoy Mastercard']],
+      datos: [['Techo', 'Sí'], ['Hoy', 'Mastercard']],
     },
+  },
+  'occidental-sur': {
+    nombre: 'Occidental Sur', ante: 'Comidas y accesos', padre: 'general',
+    texto: 'Bajo la lona blanca de la Occidental Sur no hay vallas: están las tiendas de comida y, por fuera, la fachada con las puertas.',
+    hijos: ['comidas-sur', 'accesos'],
   },
   oriental: {
     nombre: 'Oriental', ante: 'De frente a la cámara de TV', padre: 'general',
     ficha: {
-      texto: 'Todo el costado oriental, a cielo abierto: es el fondo de la toma principal de TV. Hoy dice IDRD con sillas rojas. En sus esquinas van los dummies y en su malla, dos espacios de vallas.',
+      texto: 'Todo el costado oriental, a cielo abierto: es el fondo de la toma principal de TV. Hoy dice IDRD con sillas rojas. En sus esquinas van los dummies y en su malla, 10 vallas.',
       marcas: ['Mensaje escrito con sillas (como hoy IDRD)', 'Vallas en la malla del frente', 'Tifo o mosaico patrocinado'],
       datos: [['Techo', 'No'], ['Visibilidad', 'Alta en TV']],
     },
@@ -190,18 +196,13 @@ const estadio = {
   norte: {
     nombre: 'Norte', ante: 'Detrás del arco norte', padre: 'general',
     ficha: {
-      texto: 'La tribuna que queda detrás de cada gol al arco norte. Debajo tiene tiendas de comida.',
-      marcas: ['Lona detrás del arco (sale en cada gol)', 'Sector familiar con nombre de marca', 'Tableros en las tiendas de comida'],
+      texto: 'La tribuna que queda detrás de cada gol al arco norte.',
+      marcas: ['Lona detrás del arco (sale en cada gol)', 'Sector familiar con nombre de marca', 'Vallas del fondo norte delante'],
       datos: [['Techo', 'No']],
     },
   },
-  comidas: {
-    nombre: 'Zona de comidas', ante: 'Tiendas en sur y norte', padre: 'general', vista: 'completo',
-    texto: 'Las tiendas de comida y bebida del estadio: bajo la Occidental Sur y en la Norte. Tienen tableros para marcas.',
-    hijos: ['comidas-sur', 'comidas-norte'],
-  },
   'comidas-sur': {
-    nombre: 'Comidas sur', ante: 'Bajo la Occidental Sur', padre: 'comidas', vista: 'occidental-sur',
+    nombre: 'Zona de comidas sur', ante: 'Tiendas bajo la tribuna', padre: 'occidental-sur', vista: 'occidental-sur',
     interior: [I('estadio-comidas', 'Tiendas de comida bajo la Occidental Sur')],
     ficha: {
       texto: 'Bajo la lona blanca de la Occidental Sur no hay más espacios: lo que hay son las tiendas de comida y bebida, con sus tableros.',
@@ -210,21 +211,12 @@ const estadio = {
     },
   },
   'comidas-norte': {
-    nombre: 'Comidas norte', ante: 'En la tribuna Norte', padre: 'comidas', vista: 'norte',
-    interior: [I('estadio-comidas', 'Tiendas de comida de la Norte (imagen de referencia)', '', 'estadio-comidas-norte')],
+    nombre: 'Zona de comidas norte', ante: 'Tiendas bajo la tribuna', padre: 'occidental-norte', vista: 'occidental-norte',
+    interior: [I('estadio-comidas', 'Tiendas de comida de la Occidental Norte (imagen de referencia)', '', 'estadio-comidas-norte')],
     ficha: {
-      texto: 'Las tiendas de comida de la tribuna Norte, con tableros para marcas como las del sur.',
+      texto: 'Las tiendas de comida bajo la Occidental Norte, con tableros para los tableritos de marca, como las del sur.',
       marcas: ['Tableros de las tiendas', 'Bebida o comida oficial del estadio', 'Sampling en filas'],
       datos: [['Tableros', 'Por confirmar']],
-    },
-  },
-  cancha: {
-    nombre: 'Cancha y bancos', ante: 'Gramado, bancos y zona técnica', padre: 'general',
-    interior: [I('estadio-bancos', 'Bancos y zona técnica, listos para marca')],
-    ficha: {
-      texto: 'Bancos tipo túnel forrados con marca: salen en cada toma de los técnicos y los cambios.',
-      marcas: ['Forro de los bancos con marca', 'Zona técnica patrocinada', 'Saque de honor de marca'],
-      datos: [['Visibilidad', 'TV, prensa, redes']],
     },
   },
   pantalla: {
@@ -237,7 +229,7 @@ const estadio = {
     },
   },
   accesos: {
-    nombre: 'Accesos', ante: 'Fachada, puertas y taquillas', padre: 'general', vista: 'occidental-sur',
+    nombre: 'Accesos', ante: 'Fachada, puertas y taquillas', padre: 'occidental-sur', vista: 'occidental-sur',
     interior: [I('estadio-accesos', 'Fachada de vidrio, marquesina y puertas')],
     ficha: {
       texto: 'Por aquí llega todo el público: fachada de vidrio, marquesina y puertas sobre la Transversal 71D.',
@@ -246,14 +238,14 @@ const estadio = {
     },
   },
 };
-for (const [k, lado] of [[1, 'norte'], [2, 'sur']]) {
+for (let k = 1; k <= 10; k++) {
   estadio[`valla-or-${k}`] = {
-    nombre: `Valla Oriental ${k}`, ante: `Malla de la Oriental · hacia el ${lado}`, padre: 'vallas-oriental', publicidad: 'valla',
+    nombre: `Valla OR${k}`, ante: 'Malla de la Oriental · 8 × 1,2 m', padre: 'vallas-oriental', publicidad: 'valla',
     ficha: {
       vacia: 'Espacio disponible',
-      texto: `Espacio de vallas en la malla del frente de la tribuna Oriental, mitad ${lado}. Queda al fondo de la toma principal de TV.`,
-      marcas: ['Sale en toda la transmisión', 'Se puede tomar solo o los dos'],
-      datos: [['Medida', '40 × 1,2 m (por confirmar)'], ['Ubicación', `Oriental · ${lado}`], ['Estado', 'Disponible']],
+      texto: `Valla en la malla del frente de la tribuna Oriental, posición ${k} de 10 (de norte a sur). Queda al fondo de la toma principal de TV.`,
+      marcas: ['Sale en toda la transmisión', 'Se puede tomar sola o varias seguidas'],
+      datos: [['Medida', '8 × 1,2 m (por confirmar)'], ['Ubicación', `Oriental · ${k} de 10`], ['Estado', 'Disponible']],
     },
   };
 }
@@ -303,7 +295,7 @@ export const SECCIONES = {
     nombre: 'El Estadio', escena: './estadio/escena.js', nodos: estadio,
     filtros: [['todo', 'Todo'], ['led', 'LED'], ['valla', 'Vallas'], ['tapete', 'Tapetes'], ['dummy', 'Dummies']],
     irFiltro: { todo: 'publicidad', led: 'led', valla: 'fondo-norte', tapete: 'tapetes', dummy: 'dummies' },
-    resumen: [['90 m', 'de valla LED'], ['18', 'vallas'], ['4 + 2', 'tapetes y dummies']],
-    nota: 'Estadio modelado en 3D desde el satélite y vestido con imágenes generadas con IA (también comidas, bancos y accesos). Ubicación y medidas de vallas, LED, tapetes y dummies: referencia comercial, por confirmar con el estadio.',
+    resumen: [['90 m', 'de valla LED'], ['26', 'vallas'], ['4 + 2', 'tapetes y dummies']],
+    nota: 'Estadio modelado en 3D desde el satélite y vestido con imágenes generadas con IA (también comidas y accesos). Ubicación y medidas de vallas, LED, tapetes y dummies: referencia comercial, por confirmar con el estadio.',
   },
 };

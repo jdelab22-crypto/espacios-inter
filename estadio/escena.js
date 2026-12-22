@@ -659,14 +659,15 @@ export async function crear(lienzo) {
   proy = crearProyeccion({ renderer, escena, P, sinFoto: [37.4, 56.4, 1e5, 1e5], grado: { balance: [0.88, 1.0, 1.32], saturacion: 1.25, contraste: 1.15, brillo: 1.06, verde: 1 } });
 
   // ---------- espacios publicitarios
-  // LED a lo largo del costado oriental (lo que ve la cámara de TV desde la Occidental), 2 espacios de vallas en la
+  // LED a lo largo del costado oriental (lo que ve la cámara de TV desde la Occidental), 10 vallas en la
   // malla de la tribuna Oriental, 8 vallas fijas de 6 × 1 m detrás de cada arco, tapetes a los lados de los arcos
   // y dummies en las dos esquinas del costado oriental (donde más se ponen), girados hacia la cámara de TV.
   const espacios = [], zonas = [], resaltes = crearResaltes();
   const led = crearEspacio({ id: 'led', centro: P(38.4, 0, 0.62), normal: new THREE.Vector3(-1, 0, 0), ancho: 90, alto: 1.1, numero: 'VALLA LED', medida: '90 m', tipo: 'led' });
   espacios.push(led);
-  for (const [k, y] of [[1, 26], [2, -26]]) {
-    espacios.push(crearEspacio({ id: `valla-or-${k}`, centro: P(42.55, y, 2.2), normal: new THREE.Vector3(-1, 0, 0), ancho: 40, alto: 1.2, numero: `OR${k}`, medida: '40 × 1,2 m', tipo: 'valla' }));
+  const VALLA_OR = (k) => 41.4 - (k - 1) * 9.2; // 10 vallas en la malla de la Oriental, de norte a sur
+  for (let k = 1; k <= 10; k++) {
+    espacios.push(crearEspacio({ id: `valla-or-${k}`, centro: P(42.55, VALLA_OR(k), 2.2), normal: new THREE.Vector3(-1, 0, 0), ancho: 8.4, alto: 1.2, numero: `OR${k}`, medida: '8 × 1,2 m', tipo: 'valla' }));
   }
   const VALLA_X = (k) => -24.5 + (k - 1) * 7; // 8 vallas por fondo, de occidente a oriente
   for (const [lado, y, nz] of [['n', 57.3, 1], ['s', -57.3, -1]]) {
@@ -701,10 +702,8 @@ export async function crear(lienzo) {
     const a = new THREE.Vector2(...s.A), b = new THREE.Vector2(...s.B), m = a.clone().add(b).multiplyScalar(0.5);
     let n = new THREE.Vector2(-(b.y - a.y), b.x - a.x).normalize(); if (n.dot(m) < 0) n.negate();
     const f = FONDO[s.id], c = m.clone().add(n.clone().multiplyScalar(f / 2 + 1));
-    // la Occidental Sur se escoge por lo que tiene: la zona de comidas
-    zona(s.id === 'occidental-sur' ? 'comidas-sur' : s.id, P(c.x, c.y, ALTO[s.id] / 2), new THREE.Vector3(a.distanceTo(b), ALTO[s.id], f), Math.atan2(b.y - a.y, b.x - a.x));
+    zona(s.id, P(c.x, c.y, ALTO[s.id] / 2), new THREE.Vector3(a.distanceTo(b), ALTO[s.id], f), Math.atan2(b.y - a.y, b.x - a.x));
   }
-  zona('cancha', P(0, 0, 0.3), new THREE.Vector3(CANCHA.ancho, 0.6, CANCHA.largo));
   zona('pantalla', P(48.6, 68.6, 9), new THREE.Vector3(11, 8, 4), Math.atan2(48.6, 68.6));
 
   // ---------- vistas
@@ -721,14 +720,16 @@ export async function crear(lienzo) {
   for (let k = 1; k <= 8; k++) for (const [l, s] of [['n', 1], ['s', -1]]) vistas[`valla-${l}-${k}`] = V([VALLA_X(k) - 4, s * 40, 5], [VALLA_X(k), s * 57.3, 0.6], 36);
   vistas.led = vistas.tv;
   vistas['vallas-oriental'] = V([-8, 0, 12], [43, 0, 3], 54);
-  vistas['valla-or-1'] = V([-14, 8, 16], [42.5, 26, 2], 40); vistas['valla-or-2'] = V([-14, -8, 16], [42.5, -26, 2], 40);
+  for (let k = 1; k <= 10; k++) vistas[`valla-or-${k}`] = V([10, VALLA_OR(k) * 0.8, 9], [42.5, VALLA_OR(k), 2], 40);
   vistas['tapete-1'] = V([-34, 40, 14], [-15, 55, 0], 40); vistas['tapete-2'] = V([-6, 40, 14], [15, 55, 0], 40);
   vistas['tapete-3'] = V([-34, -40, 14], [-15, -55, 0], 40); vistas['tapete-4'] = V([-6, -40, 14], [15, -55, 0], 40);
   // los dummies se miran desde el lado de la cámara de TV, que es para quien están girados
   vistas['dummy-1'] = V([-8, 24, 16], [31, 56, 0], 38); vistas['dummy-2'] = V([-8, -24, 16], [31, -56, 0], 38);
   vistas.dummies = V([-58, 0, 40], [28, 0, 0], 56); // como la toma de TV, abierta: los dos dummies en las esquinas
   const anclas = Object.fromEntries([...espacios, ...zonas].map((m) => [m.userData.id, m.position.clone().add(new THREE.Vector3(0, m.userData.tipo === 'zona' ? 10 : 2.2, 0))]));
-  anclas.led = P(38.4, 0, 3); anclas.cancha = P(0, 0, 2); anclas['comidas-norte'] = P(0, 80, 8);
+  anclas.led = P(38.4, 0, 3);
+  // dentro de las tribunas occidentales: arriba la zona VIP, abajo las tiendas de comida y por fuera los accesos
+  Object.assign(anclas, { 'zona-vip': P(-60, 42, 14), 'comidas-norte': P(-58, 26, 4), 'comidas-sur': P(-58, -42, 4), accesos: P(-70, -55, 6) });
 
   proy.parchearEscena();
   proy.profundidades();
