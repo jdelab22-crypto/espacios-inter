@@ -56,6 +56,7 @@ const sede = {
   general: {
     nombre: 'La Sede', ante: '01 — Sede deportiva', titulo: 'Donde se entrena el Inter',
     texto: 'Un solo frente de edificios —administrativo, gimnasio y gradería— y al frente las 4 canchas en fila, con 24 vallas de 6 × 6 m en las mallas.',
+    corto: 'Tres edificios y cuatro canchas con vallas de 6 × 6 m. Escoge un lugar.',
     hijos: ['administrativa', 'gimnasio', 'graderia', 'canchas'],
   },
   administrativa: {
@@ -127,6 +128,7 @@ const estadio = {
   general: {
     nombre: 'El Estadio', ante: '02 — Metropolitano de Techo', titulo: 'La casa del Inter en partido', vista: 'completo',
     texto: 'LED de 90 m frente a la cámara de TV y LED detrás de los dos arcos, vallas en la Oriental y en los fondos, tapetes junto a los arcos y dummies en las esquinas. Escoge una tribuna o un espacio.',
+    corto: 'LED frente a la cámara de TV, vallas, tapetes y dummies. Escoge una tribuna o un espacio.',
     hijos: ['publicidad', 'occidental-norte', 'occidental-sur', 'oriental', 'norte', 'pantalla'],
   },
   publicidad: {
@@ -176,7 +178,7 @@ const estadio = {
     hijos: Array.from({ length: 8 }, (_, k) => `valla-s-${k + 1}`),
   },
   tapetes: {
-    nombre: 'Tapetes', ante: '4 tapetes junto a los arcos', padre: 'publicidad', publicidad: 'tapete', vista: 'cancha',
+    nombre: 'Tapetes', ante: '4 tapetes junto a los arcos', padre: 'publicidad', publicidad: 'tapete',
     texto: 'Tapetes con marca en el gramado, a cada lado de los dos arcos: salen en goles, tiros de esquina y saques de arco.',
     hijos: ['tapete-1', 'tapete-2', 'tapete-3', 'tapete-4'],
   },
@@ -191,7 +193,7 @@ const estadio = {
     hijos: ['zona-vip', 'comidas-norte'],
   },
   'zona-vip': {
-    nombre: 'Zona VIP', ante: 'Hoy Mastercard', padre: 'occidental-norte', vista: 'occidental-norte',
+    nombre: 'Zona VIP', ante: 'Hoy Mastercard', padre: 'occidental-norte',
     ficha: {
       texto: 'La zona VIP del estadio, en la Occidental Norte bajo el techo de concreto. Hoy es de Mastercard.',
       marcas: ['Naming de la zona VIP', 'Hospitality para clientes en día de partido', 'Lonas en el antepecho de la bandeja'],
@@ -305,15 +307,10 @@ for (const [k, esquina] of [[1, 'nororiental'], [2, 'suroriental']]) {
 export const SECCIONES = {
   sede: {
     nombre: 'La Sede', escena: './sede-3d/escena.js', nodos: sede,
-    filtros: null,
-    resumen: [['24', 'vallas de 6 × 6 m'], ['4', 'canchas'], ['3', 'edificios']],
-    nota: 'Sede modelada en 3D con los videos de dron. El administrativo y la gradería se ven con fotos reales de dron; el gimnasio, por fuera y por dentro, es una recreación con IA. Las vallas con marca son un ejemplo. La distribución es aproximada hasta tener el plano.',
+    nota: 'Sede modelada en 3D con los videos de dron. El administrativo y la gradería se ven con fotos reales de dron; el interior del gimnasio es una recreación con IA. Las vallas con marca son un ejemplo. La distribución es aproximada hasta tener el plano.',
   },
   estadio: {
     nombre: 'El Estadio', escena: './estadio/escena.js', nodos: estadio,
-    filtros: [['todo', 'Todo'], ['led', 'LED'], ['valla', 'Vallas'], ['tapete', 'Tapetes'], ['dummy', 'Dummies']],
-    irFiltro: { todo: 'publicidad', led: 'led', valla: 'fondo-norte', tapete: 'tapetes', dummy: 'dummies' },
-    resumen: [['3', 'líneas de LED'], ['26', 'vallas'], ['4 + 2', 'tapetes y dummies']],
     nota: 'Estadio modelado en 3D desde el satélite y vestido con imágenes generadas con IA (también comidas y accesos). Ubicación y medidas de vallas, LED, tapetes y dummies: referencia comercial, por confirmar con el estadio.',
   },
 };

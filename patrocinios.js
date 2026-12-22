@@ -77,6 +77,11 @@ export function recientes() {
   }
   return [...vistos.values()].slice(-8);
 }
+// la marca del visitante: una sola, para verla en todos los espacios libres
+const CLAVE_M = 'espacios-inter:mimarca:v1';
+let mia = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_M)); } catch { return null; } })();
+export const miMarca = () => mia;
+export function ponerMiMarca(p) { mia = p; try { if (p) localStorage.setItem(CLAVE_M, JSON.stringify(p)); else localStorage.removeItem(CLAVE_M); return true; } catch { return false; } }
 export const alCambiar = (f) => oyentes.add(f);
 
 // achica el logo subido (máx. 512 px) y lo deja como PNG en dataURL

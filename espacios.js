@@ -1,38 +1,57 @@
-// Espacios del Inter: portada en video → maqueta 3D (sede o estadio) → cámara que vuela de lugar en
-// lugar → interior generado con IA (si lo hay) y ficha del lugar o del espacio publicitario disponible. Las escenas viven en sede-3d/ y estadio/
-// y comparten motor.js; aquí solo va la interfaz. Datos y textos en datos.js.
+// Espacios del Inter: portada en video → maqueta 3D a pantalla completa (sede o estadio) → la cámara vuela de lugar
+// en lugar. Una sola navegación (el dock de abajo: todos los sectores y lo que hay dentro del actual), el lugar y sus
+// acciones arriba a la izquierda, y modos para verlo como patrocinador: con mi marca, noche de partido, cámara de TV.
+// Las escenas viven en sede-3d/ y estadio/ y comparten motor.js; los textos, en datos.js; las marcas, en patrocinios.js.
 import { SECCIONES } from './datos.js';
 import * as PAT from './patrocinios.js';
 
 const $ = (s) => document.querySelector(s);
+const nuevo = (tag, mas = {}, ...hijos) => { const e = Object.assign(document.createElement(tag), mas); e.append(...hijos); return e; };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const tactil = !matchMedia('(hover: hover)').matches;
 const esc = $('[data-escenario]'), rotulos = $('[data-rotulos]'), etiqueta = $('[data-etiqueta]'), ficha = $('[data-ficha]');
-const lista = $('[data-lista]'), volver = $('[data-volver]'), tarjeta = $('[data-tarjeta]'), filtros = $('[data-filtros]'), cargando = $('[data-cargando]');
+const cargando = $('[data-cargando]'), lugar = $('[data-lugar]'), dock = $('[data-dock]');
 const interior = $('[data-interior]'), pasos = [...document.querySelectorAll('[data-paso]')];
 
-const estado = { seccion: 'sede', nodo: 'general', filtro: 'todo', visible: false, vuelo: 0, cerca: false };
-const apis = {}, cargas = {};
+const estado = { seccion: 'sede', nodo: 'general', visible: false, vuelo: 0, vestido: false };
+const apis = {}, cargas = {}, llegadas = new Set();
 globalThis.__espacios = apis; // para depurar desde la consola
 const S = () => SECCIONES[estado.seccion];
 const N = (id = estado.nodo) => S().nodos[id];
 const api = () => apis[estado.seccion];
+const esHoja = (n) => !!n?.publicidad && !n.hijos;
+const TODO = { sede: 'Toda la sede', estadio: 'Todo el estadio' };
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+// todos los espacios publicitarios que cuelgan de un nodo
+const hojasDe = (id, sec = estado.seccion) => { const n = SECCIONES[sec].nodos[id]; return esHoja(n) ? [id] : (n?.hijos || []).flatMap((h) => hojasDe(h, sec)); };
+const libresDe = (id, sec = estado.seccion) => hojasDe(id, sec).filter((x) => !PAT.de(sec, x));
+// lo que se ve en un espacio: la marca que tiene o, con "Con mi marca" encendido, la del visitante
+const marcaEn = (sec, id) => PAT.de(sec, id) || (estado.vestido ? PAT.miMarca() : null);
 
 // ---------- escenas (se cargan solo cuando hacen falta)
 function cargarEscena(seccion) {
   if (cargas[seccion]) return cargas[seccion];
   const lienzo = $(`[data-lienzo="${seccion}"]`);
-  cargas[seccion] = import(SECCIONES[seccion].escena).then(async (m) => {
+  cargas[seccion] = document.fonts.load('700 40px Owners').catch(() => {}).then(() => import(SECCIONES[seccion].escena)).then(async (m) => {
     const a = await m.crear(lienzo);
     apis[seccion] = a;
-    for (const [id, p] of PAT.todos(seccion)) if (a.existe(id)) a.pintar(id, p);
-    a.alCuadro(() => { if (seccion === estado.seccion) pintarRotulos(); });
+    for (const e of a.espacios) { const p = marcaEn(seccion, e.userData.id); if (p) a.pintar(e.userData.id, p); }
+    a.alCuadro(() => { if (seccion === estado.seccion) { pintarRotulos(); pintarOjo(); } });
+    a.alTocar(() => { esc.classList.remove('volando'); quitarPista(); if (a.girando) girarSolo(false); });
+    medirMargenes(a);
     return a;
   });
   return cargas[seccion];
 }
+// la parte de la pantalla que queda libre para la maqueta (sin título, dock ni botones): ahí se encuadra todo
+if (tactil) $('[data-i-vuelta]').textContent = 'Desliza para girar · pellizca para acercar';
+function medirMargenes(a = api()) {
+  const angosta = innerWidth <= 900, d = dock.offsetHeight || 60; esc.style.setProperty('--dock', d + 'px');
+  a?.margenes(angosta ? { arriba: Math.min(innerHeight * 0.36, lugar.offsetHeight + 84), abajo: d + 58, izq: 12, der: 12 } : { arriba: 118, abajo: d + 18, izq: 32, der: 84 });
+}
+new ResizeObserver(() => medirMargenes()).observe(dock);
 
-// ---------- rótulos: los hijos del lugar actual, pegados a su punto en 3D
+// ---------- rótulos: lo que hay en el lugar actual, clavado en su punto de la maqueta
 function ancla(id) {
   const a = api(); if (!a) return null;
   if (a.anclas[id]) return a.anclas[id];
@@ -42,135 +61,109 @@ function ancla(id) {
 }
 let rotulosDe = [];
 function armarRotulos() {
-  const n = N();
-  const ids = (n.hijos || []).filter((id) => !S().nodos[id]?.publicidad || S().nodos[id]?.hijos);
+  const n = N(), ids = (n.hijos || []).filter((id) => !esHoja(S().nodos[id]) || ancla(id) && n.hijos.length <= 8 && estado.nodo === 'publicidad');
   rotulosDe = ids.map((id) => ({ id, p: ancla(id) })).filter((r) => r.p);
   rotulos.replaceChildren(...rotulosDe.map((r) => {
-    const el = document.createElement('button'); el.type = 'button'; el.className = 'rotulo'; el.dataset.id = r.id; el.textContent = S().nodos[r.id].nombre; r.el = el;
+    const libres = libresDe(r.id).length, texto = nuevo('span', {}, S().nodos[r.id].nombre);
+    if (libres && !esHoja(S().nodos[r.id])) texto.append(nuevo('small', { textContent: plural(libres, 'libre', 'libres') }));
+    const el = nuevo('button', { type: 'button', className: 'rotulo' }, texto); el.dataset.id = r.id; r.el = el;
     el.addEventListener('click', (e) => { e.stopPropagation(); irA(r.id); });
     el.addEventListener('pointerdown', (e) => e.stopPropagation()); // que no empiece a girar la cámara
     el.addEventListener('pointerenter', () => encender(r.id)); el.addEventListener('pointerleave', () => encender(null));
     return el;
   }));
+  rotulosDe.forEach((r) => { r.w = r.el.offsetWidth; r.h = r.el.offsetHeight; });
 }
 function pintarRotulos() {
-  const a = api(); if (!a || !rotulosDe.length) return;
-  const w = esc.clientWidth, h = esc.clientHeight, cam = a.camara;
-  for (const r of rotulosDe) {
-    const v = r.p.clone().project(cam);
-    const fuera = v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05;
-    r.el.style.transform = `translate3d(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px, 0) translate(-50%, -50%)`;
+  const a = api(); if (!a || !rotulosDe.length || esc.classList.contains('volando')) return;
+  const w = esc.clientWidth, h = esc.clientHeight, puestos = [];
+  const lista = rotulosDe.map((r) => { const v = r.p.clone().project(a.camara); return { r, v, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h }; }).sort((p, q) => q.y - p.y);
+  for (const { r, v, x: x0, y: y0 } of lista) {
+    const fuera = v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.04 || Math.abs(v.y) > 1.04;
+    let y = y0; const x = Math.max(r.w / 2 + 6, Math.min(w - r.w / 2 - 6, x0));
+    if (!fuera) { // si dos se montan, el de más atrás sube
+      for (let i = 0; i < 6; i++) { const c = puestos.find((p) => Math.abs(p.x - x) < (p.w + r.w) / 2 + 4 && Math.abs(p.y - y) < r.h - 10); if (!c) break; y = c.y - r.h + 10; }
+      puestos.push({ x, y, w: r.w });
+    }
+    r.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
     r.el.classList.toggle('fuera', fuera);
   }
 }
 
-// ---------- textos, lista y controles
+// ---------- el lugar: ruta, nombre, una línea y sus acciones
+const T = { dentro: $('[data-t-dentro]'), marca: $('[data-t-marca]'), quiero: $('[data-t-quiero]'), detalles: $('[data-t-detalles]') };
+const camino = (id) => { const c = []; for (let x = id; x; x = S().nodos[x]?.padre) c.unshift(x); return c; };
 function textos() {
   const n = N(), g = S().nodos.general;
-  const intro = $('[data-intro]');
   const poner = () => {
-    $('[data-ante]').textContent = n === g ? g.ante : `${g.ante.split(' — ')[0]} — ${g.nombre}${n.padre && n.padre !== 'general' ? ' · ' + S().nodos[n.padre].nombre : ''}`;
-    $('[data-titulo]').textContent = n === g ? g.titulo : n.nombre;
-    $('[data-bajada]').textContent = n.texto || n.ficha?.texto || n.ante;
+    const ruta = camino(estado.nodo);
+    $('[data-migas]').replaceChildren(...(ruta.length === 1 ? [nuevo('span', { textContent: estado.seccion === 'sede' ? 'Sede deportiva' : 'Metropolitano de Techo' })]
+      : ruta.slice(0, -1).map((id) => { const b = nuevo('button', { type: 'button', textContent: id === 'general' ? g.nombre : S().nodos[id].nombre }); b.addEventListener('click', () => irA(id)); return b; })));
+    $('[data-titulo]').textContent = n === g ? g.nombre : n.nombre;
+    $('[data-bajada]').textContent = n.corto || n.ante;
+    pintarAcciones(); lugar.classList.remove('cambiando'); medirMargenes();
   };
-  if (reduce) poner(); else { intro.classList.add('cambiando'); setTimeout(() => { poner(); intro.classList.remove('cambiando'); }, 200); }
+  if (reduce || !$('[data-titulo]').textContent) poner(); else { lugar.classList.add('cambiando'); setTimeout(poner, 180); }
   $('[data-nota]').textContent = S().nota;
-  volver.hidden = !n.padre;
-  $('[data-volver-texto]').textContent = n.padre ? (n.padre === 'general' ? (estado.seccion === 'sede' ? 'Toda la sede' : 'Todo el estadio') : S().nodos[n.padre].nombre) : '';
-  pintarPasos(); pintarMapa();
   document.title = `${n === g ? '' : n.nombre + ' · '}${g.nombre} · Espacios Inter`;
+  pintarDock(); pintarPasos();
 }
-// la parte de primer nivel (hija de "general") a la que pertenece un nodo, y el camino hasta él
-function camino(id) { const c = []; for (let x = id; x; x = S().nodos[x]?.padre) c.unshift(x); return c; }
-function pintarMapa() {
-  const g = S().nodos.general, ruta = camino(estado.nodo), arriba = ruta[1] || null;
-  const boton = (id, texto) => {
-    const b = document.createElement('button'); b.type = 'button'; b.textContent = texto;
-    if (ruta.includes(id) && (id !== 'general' || ruta.length === 1)) b.setAttribute('aria-current', id === estado.nodo ? 'page' : 'true');
+function pintarAcciones() {
+  const n = N(), id = estado.nodo, hoja = esHoja(n), hojas = hojasDe(id), libres = libresDe(id), est = $('[data-estado]');
+  const p = hoja ? PAT.de(estado.seccion, id) : null;
+  est.hidden = !hojas.length; est.classList.toggle('ocupado', hoja ? !!p : !libres.length);
+  est.textContent = hoja ? (p ? `${p.ejemplo ? 'Muestra' : 'Puesta'} con ${p.marca || 'una marca'}` : estado.vestido ? 'Libre · así se vería tu marca' : 'Libre') : `${libres.length} de ${hojas.length} espacios libres`;
+  T.dentro.hidden = !n.interior?.length || !interior.hidden; T.dentro.textContent = n.vuelta ? 'Ver fotos reales' : 'Ver por dentro';
+  T.marca.hidden = !hoja; T.marca.textContent = p ? 'Cambiar la marca' : 'Poner una marca';
+  T.detalles.hidden = !n.ficha || hoja;
+  // en un grupo (una cancha, un fondo) se piden todos los libres de una vez; en toda la sede o el estadio no
+  const grupo = !hoja && n.padre && id !== 'publicidad' && id !== 'canchas' && libres.length > 1 ? libres : null;
+  T.quiero.hidden = !hoja && !grupo;
+  if (hoja) marcarQuiero(T.quiero, estado.seccion, id);
+  else if (grupo) { const ya = grupo.every((x) => elegido(estado.seccion, x)); T.quiero.textContent = ya ? 'Todos en tu propuesta ✓' : `Me interesan los ${grupo.length} libres`; T.quiero.classList.toggle('activo', ya); T.quiero.setAttribute('aria-pressed', String(ya)); }
+}
+T.dentro.addEventListener('click', () => { const n = N(); if (n.interior?.length) entrar(n).then(pintarAcciones); pintarAcciones(); });
+T.detalles.addEventListener('click', () => abrirFicha(N()));
+T.marca.addEventListener('click', () => { abrirFicha(N()); });
+T.quiero.addEventListener('click', () => { const id = estado.nodo; if (esHoja(N())) alternarPropuesta(estado.seccion, id); else pedirGrupo(libresDe(id)); });
+
+// ---------- dock: siempre todos los sectores; arriba, lo que hay dentro del sector y del grupo actual
+function pintarDock() {
+  const g = S().nodos.general, ruta = camino(estado.nodo);
+  const boton = (id, texto, clase = '') => {
+    const b = nuevo('button', { type: 'button', className: clase }, texto); b.dataset.id = id;
+    if (id === estado.nodo) b.setAttribute('aria-current', 'page'); else if (ruta.includes(id) && id !== 'general') b.setAttribute('aria-current', 'true');
     b.addEventListener('click', () => irA(id));
     b.addEventListener('pointerenter', () => id !== 'general' && encender(id)); b.addEventListener('pointerleave', () => encender(null));
     return b;
   };
-  // todos los sectores; debajo del sector actual, lo que hay dentro de él
-  const items = [boton('general', estado.seccion === 'sede' ? 'Toda la sede' : 'Todo el estadio')];
-  for (const id of g.hijos) {
-    items.push(boton(id, S().nodos[id].nombre));
-    if (id === arriba) for (const h of S().nodos[id].hijos || []) { const b = boton(h, S().nodos[h].nombre); b.classList.add('sub'); items.push(b); }
+  $('[data-dock-sectores]').replaceChildren(...['general', ...g.hijos].map((id) => {
+    const b = boton(id, id === 'general' ? TODO[estado.seccion] : S().nodos[id].nombre), libres = libresDe(id).length;
+    if (id !== 'general' && hojasDe(id).length) b.append(nuevo('small', { textContent: plural(libres, 'libre', 'libres') }));
+    return b;
+  }));
+  const filas = [];
+  for (const id of ruta.slice(1)) {
+    const hijos = S().nodos[id].hijos; if (!hijos) continue;
+    const f = nuevo('div', { className: 'dock-fila' }); f.setAttribute('role', 'group'); f.setAttribute('aria-label', S().nodos[id].nombre);
+    f.append(...hijos.map((h) => { const n = S().nodos[h], hoja = esHoja(n), b = boton(h, hoja ? n.nombre.replace(/^Valla /, '') : n.nombre, hoja ? 'hoja' : ''); if (hoja && PAT.de(estado.seccion, h)) b.classList.add('ocupado'); if (hoja) b.title = `${n.nombre} · ${PAT.de(estado.seccion, h)?.marca || 'Libre'}`; return b; }));
+    filas.push(f);
   }
-  const caja = $('[data-mapa-1]'); caja.replaceChildren(...items);
-  const actual = caja.querySelector('[aria-current="page"]') || caja.querySelector('[aria-current]');
-  if (actual) caja.scrollTo({ left: actual.offsetLeft - 16, behavior: reduce ? 'auto' : 'smooth' });
+  const sub = $('[data-dock-sub]'), antes = [...sub.children].map((x) => x.getAttribute('aria-label')); sub.replaceChildren(...filas);
+  filas.forEach((f) => { if (antes.includes(f.getAttribute('aria-label'))) f.style.animation = 'none'; });
+  dock.querySelectorAll('.dock-fila, .dock-sectores').forEach((f) => { const a = f.querySelector('[aria-current]'); if (a) f.scrollTo({ left: a.offsetLeft - (f.clientWidth - a.offsetWidth) / 2, behavior: 'auto' }); });
+  medirMargenes();
 }
-function pintarLista() {
-  const n = N();
-  const padre = !n.hijos && n.padre ? S().nodos[n.padre] : n;
-  const ids = padre.hijos || [];
-  const muchos = ids.length > 4 && ids.every((x) => S().nodos[x].publicidad);
-  lista.style.setProperty('--cols', ids.length <= 4 ? ids.length : ids.length <= 8 ? Math.ceil(ids.length / 2) : 5);
-  lista.classList.toggle('compacta', muchos);
-  lista.setAttribute('aria-label', `Espacios de ${padre.nombre}`);
-  lista.replaceChildren(...ids.map((id, i) => {
-    const h = S().nodos[id], b = document.createElement('button');
-    b.dataset.id = id; b.setAttribute('aria-pressed', String(id === estado.nodo));
-    if (h.publicidad) b.classList.add('es-publicidad');
-    const nom = document.createElement('span'); nom.className = 'nombre';
-    nom.append(muchos ? h.nombre.replace(/^Valla /, '') : h.nombre, Object.assign(document.createElement('span'), { className: 'flecha', textContent: '→' }));
-    const dato = Object.assign(document.createElement('span'), { className: 'dato' });
-    b.append(nom, dato); pintarDato(b, id, muchos);
-    b.addEventListener('click', () => irA(id));
-    b.addEventListener('pointerenter', () => encender(id));
-    b.addEventListener('pointerleave', () => encender(null));
-    if (!reduce) { b.classList.add('entra'); b.style.setProperty('--d', Math.min(i, 8) * 40 + 'ms'); requestAnimationFrame(() => requestAnimationFrame(() => b.classList.add('dentro'))); }
-    return b;
-  }));
-  pintarResumen();
-}
-// el dato de cada botón: para un espacio publicitario, la marca que lo tiene o "Disponible"
-function pintarDato(b, id, muchos = lista.classList.contains('compacta')) {
-  const h = S().nodos[id], d = b.querySelector('.dato');
-  const p = h.publicidad && !h.hijos ? PAT.de(estado.seccion, id) : null;
-  b.classList.toggle('ocupado', !!p);
-  d.textContent = p ? (p.marca || 'Con marca') : h.publicidad && !h.hijos ? (muchos ? 'Disponible' : h.ante + ' · Disponible') : grupoDato(h);
-}
-function grupoDato(h) {
-  const hojas = (h.hijos || []).filter((x) => S().nodos[x]?.publicidad && !S().nodos[x]?.hijos);
-  if (!hojas.length) return h.ante;
-  const n = hojas.filter((x) => PAT.de(estado.seccion, x)).length;
-  return n ? `${h.ante} · ${hojas.length - n} libres` : h.ante;
-}
-function hojasPublicidad() { return Object.entries(S().nodos).filter(([, n]) => n.publicidad && !n.hijos).map(([id]) => id); }
-function pintarResumen() {
-  const hojas = hojasPublicidad(), con = hojas.filter((x) => PAT.de(estado.seccion, x)).length;
-  $('[data-resumen]').replaceChildren(...[...S().resumen, [`${con}/${hojas.length}`, 'espacios con marca']].map(([cifra, texto]) => {
-    const d = document.createElement('div'); d.append(Object.assign(document.createElement('b'), { textContent: cifra }), Object.assign(document.createElement('span'), { textContent: texto })); return d;
-  }));
-}
-function pintarFiltros() {
-  const f = S().filtros; filtros.hidden = !f;
-  if (!f) return;
-  filtros.replaceChildren(...f.map(([id, nombre]) => {
-    const b = document.createElement('button'); b.textContent = nombre; b.dataset.filtro = id; b.setAttribute('aria-pressed', String(estado.filtro === id));
-    b.addEventListener('click', () => {
-      estado.filtro = id; pintarFiltros(); marcar();
-      // además del filtro, la cámara va a donde están esos espacios
-      const destino = S().irFiltro?.[id]; if (destino && destino !== estado.nodo) irA(destino);
-    });
-    return b;
-  }));
-}
-// qué espacios publicitarios quedan encendidos: el filtro, o el grupo en el que se está
+// qué espacios quedan encendidos: los del lugar actual
 function marcar() {
-  const a = api(); if (!a) return;
-  const n = N();
-  if (n.publicidad && n.hijos) return a.marcar(new Set(n.hijos));
-  if (n.publicidad) return a.marcar(new Set([estado.nodo]));
-  if (n.hijos?.some((h) => S().nodos[h]?.publicidad && !S().nodos[h]?.hijos)) return a.marcar(new Set(n.hijos));
-  a.marcar(estado.filtro === 'todo' ? null : new Set([estado.filtro]));
+  const a = api(); if (!a) return; const hojas = hojasDe(estado.nodo), n = N();
+  a.marcar(estado.nodo === 'general' || !hojas.length ? null : new Set(hojas));
+  a.escoger(esHoja(n) ? estado.nodo : null);
 }
 function encender(id) {
   api()?.encender(id);
   rotulos.querySelectorAll('.rotulo').forEach((r) => r.classList.toggle('activo', r.dataset.id === id));
-  lista.querySelectorAll('button').forEach((b) => b.classList.toggle('encendido', b.dataset.id === id));
+  $('[data-minimapa]').querySelectorAll('.z').forEach((z) => z.classList.toggle('en', z.dataset.id === id || camino(estado.nodo).includes(z.dataset.id)));
 }
 function hash() {
   const h = `${estado.seccion}${estado.nodo === 'general' ? '' : '--' + estado.nodo}`;
@@ -178,71 +171,103 @@ function hash() {
 }
 
 // ---------- ir a un lugar: vuela la cámara y, al llegar, muestra lo que hay ahí
-async function irA(id, { inmediato = false } = {}) {
+async function irA(id, { inmediato = false, desde = null } = {}) {
   const n = S().nodos[id]; if (!n) return;
-  const a = await cargarEscena(estado.seccion);
-  const token = ++estado.vuelo;
-  cerrarFicha();
-  estado.nodo = id; estado.cerca = false;
-  etiqueta.hidden = true; encender(null); tarjeta.hidden = true;
+  const a = await cargarEscena(estado.seccion), token = ++estado.vuelo;
+  cerrarFicha(); quitarPista(); girarSolo(false);
+  estado.nodo = id; etiqueta.hidden = true;
   esc.classList.add('volando');
-  textos(); pintarLista(); marcar(); hash();
+  textos(); marcar(); encender(null); hash();
   salirInterior({ rapido: true });
-  const cargas = (n.interior || []).map((im) => precargar(im.src)); // se bajan mientras vuela la cámara
-  const vista = a.vistas[n.vista || id] ? (n.vista || id) : null;
-  if (vista) await a.ir(vista, { inmediato });
+  const fotos = n.vuelta ? [] : (n.interior || []), bajan = fotos.map((im) => precargar(im.src)); // se bajan mientras vuela la cámara
+  const vista = [n.vista, id, n.padre].find((v) => v && a.vistas[v]);
+  const llego = vista ? await a.ir(vista, { inmediato, reposo: id === 'general', ...(desde ? { desde, dur: 3600 } : {}) }) : true;
   if (token !== estado.vuelo) return; // otro clic empezó otro vuelo
   esc.classList.remove('volando');
   armarRotulos(); pintarRotulos();
-  if (n.interior?.length && !inmediato) {
-    await Promise.race([Promise.all(cargas), new Promise((ok) => setTimeout(ok, 2500))]);
+  // a los lugares con interior se entra al llegar, salvo que el visitante haya cogido la cámara en el camino
+  if (fotos.length && llego) {
+    if (!inmediato) await Promise.race([Promise.all(bajan), new Promise((ok) => setTimeout(ok, 2500))]);
     if (token !== estado.vuelo) return;
-    await entrar(n);
+    await entrar(n, { inmediato });
     if (token !== estado.vuelo) return;
-  } else if (n.interior?.length) entrar(n, { inmediato: true });
-  pintarTarjeta(); pista();
+  }
+  pintarAcciones(); if (llego) pista();
 }
 
-// ---------- tarjeta del lugar: nombre y acciones, chiquita, para que el lugar se vea (el texto va en "Detalles")
-const T = {
-  ante: $('[data-t-ante]'), nombre: $('[data-t-nombre]'), dato: $('[data-t-dato]'), dentro: $('[data-t-dentro]'),
-  marca: $('[data-t-marca]'), quiero: $('[data-t-quiero]'), cerca: $('[data-t-cerca]'), detalles: $('[data-t-detalles]'),
-};
-const esHoja = (n) => n.publicidad && !n.hijos;
-function pintarTarjeta() {
-  const n = N(), id = estado.nodo;
-  if (!n || id === 'general' || esc.classList.contains('volando')) { tarjeta.hidden = true; return; }
-  const hoja = esHoja(n), p = hoja ? PAT.de(estado.seccion, id) : null, padre = S().nodos[n.padre];
-  T.ante.textContent = hoja ? (p ? `Con marca · ${p.marca || 'logo'}` : 'Espacio disponible') : (padre && n.padre !== 'general' ? padre.nombre : S().nombre);
-  T.nombre.textContent = n.nombre;
-  T.dato.textContent = hoja ? n.ante : (grupoDato(n) || n.ante);
-  T.dentro.hidden = !(n.interior?.length) || !interior.hidden;
-  T.dentro.textContent = n.vuelta ? 'Ver fotos' : 'Ver por dentro';
-  T.marca.hidden = !hoja;
-  T.quiero.hidden = !hoja; marcarQuiero(T.quiero, estado.seccion, id);
-  T.cerca.hidden = hoja || !api()?.vistas[n.vista || id] || !interior.hidden;
-  T.cerca.textContent = estado.cerca ? 'Alejarse' : 'Acercarse';
-  T.detalles.hidden = !n.ficha;
-  tarjeta.classList.toggle('es-espacio', !!hoja);
-  tarjeta.hidden = false;
-}
-T.dentro.addEventListener('click', () => { const n = N(); if (n.interior?.length) entrar(n).then(pintarTarjeta); pintarTarjeta(); });
-T.detalles.addEventListener('click', () => abrirFicha(N()));
-T.marca.addEventListener('click', () => { abrirFicha(N()); setTimeout(() => $('[data-ed-marca]').focus({ preventScroll: false }), 380); });
-T.quiero.addEventListener('click', () => alternarPropuesta(estado.seccion, estado.nodo));
-T.cerca.addEventListener('click', async () => {
-  const n = N(), a = api(); if (!a) return;
-  estado.cerca = !estado.cerca; pintarTarjeta();
-  await a.ir(n.vista || estado.nodo, { cerca: estado.cerca ? 0.55 : 0 });
-});
-// la primera vez que se llega a un lugar, una pista corta de que se puede girar
-let pistaVista = false;
+// ---------- pista de uso (una vez) y avisos cortos
+let pistaVista = false, relojPista = 0, relojAviso = 0;
 function pista() {
-  if (pistaVista || estado.nodo === 'general') return; pistaVista = true;
-  const el = $('[data-pista]'); el.hidden = false;
-  requestAnimationFrame(() => el.classList.add('visible'));
-  setTimeout(() => { el.classList.remove('visible'); setTimeout(() => (el.hidden = true), 400); }, 3200);
+  if (pistaVista || !estado.visible || !llegadas.has(estado.seccion)) return; pistaVista = true;
+  const el = $('[data-pista]'); el.textContent = tactil ? 'Arrastra para girar · pellizca para acercar · toca un lugar para ir' : 'Arrastra para girar · rueda para acercar · clic derecho para desplazarte · doble clic para ir a un punto';
+  el.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('visible'))); relojPista = setTimeout(quitarPista, 6500);
 }
+function quitarPista() { const el = $('[data-pista]'); clearTimeout(relojPista); if (el.hidden) return; el.classList.remove('visible'); setTimeout(() => (el.hidden = true), 420); }
+function avisar(texto) {
+  const el = $('[data-aviso]'); clearTimeout(relojAviso); el.textContent = texto; el.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('visible')));
+  relojAviso = setTimeout(() => { el.classList.remove('visible'); setTimeout(() => (el.hidden = true), 420); }, 2600);
+}
+
+// ---------- mover la vista: acercar, dar la vuelta, volver al encuadre, foto; y los modos
+function girarSolo(si) { const a = api(); if (!a) return; a.girar(si); $('[data-girar]').setAttribute('aria-pressed', String(si)); }
+document.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => api()?.acercar(0.42 * b.dataset.zoom)));
+$('[data-girar]').addEventListener('click', () => { const a = api(); if (a) girarSolo(!a.girando); });
+$('[data-recentrar]').addEventListener('click', () => { const a = api(), n = N(); if (!a) return; girarSolo(false); a.ir([n.vista, estado.nodo, n.padre].find((v) => v && a.vistas[v]), { reposo: estado.nodo === 'general' }); });
+$('[data-foto]').addEventListener('click', async () => {
+  const a = api(); if (!a) return;
+  const f = a.foto(), c = nuevo('canvas', { width: f.width, height: f.height }), g = c.getContext('2d'); g.drawImage(f, 0, 0);
+  const u = c.height / 100, pie = 9 * u; g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(0, c.height - pie, c.width, pie); g.fillStyle = '#e9cea9'; g.fillRect(0, c.height - pie, c.width, u * 0.35);
+  const im = await precargar('media/escudo-dorado.png'); g.drawImage(im, 2.5 * u, c.height - pie + 1.5 * u, 6.3 * u, 6 * u);
+  g.textBaseline = 'middle'; g.font = `700 ${3.8 * u}px Owners, sans-serif`; g.fillStyle = '#fff'; g.fillText(`${S().nombre}${estado.nodo === 'general' ? '' : ' · ' + N().nombre}`.toUpperCase(), 11 * u, c.height - pie / 2 + u * 0.3);
+  c.toBlob(async (b) => {
+    const nombre = `inter-${estado.seccion}-${estado.nodo}.jpg`, archivo = new File([b], nombre, { type: 'image/jpeg' });
+    if (tactil && navigator.canShare?.({ files: [archivo] })) { try { await navigator.share({ files: [archivo] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    const url = URL.createObjectURL(b); nuevo('a', { href: url, download: nombre }).click(); setTimeout(() => URL.revokeObjectURL(url), 4000); avisar('Foto lista en tus descargas');
+  }, 'image/jpeg', 0.92);
+});
+const bPartido = $('[data-partido]'), bTv = $('[data-tv]'), bVestir = $('[data-vestir]');
+bPartido.addEventListener('click', () => { const a = api(); if (!a?.partido) return; const si = !a.esPartido; a.partido(si); bPartido.setAttribute('aria-pressed', String(si)); });
+bTv.addEventListener('click', () => irA('led'));
+
+// ---------- minimapa: el plano, con el lugar actual en dorado y hacia dónde mira la cámara
+function armarMinimapa() {
+  const a = api(), caja = $('[data-minimapa]'); caja.replaceChildren(); if (!a?.plano) return;
+  const zs = a.plano.filter((z) => S().nodos[z.id]); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const z of zs) { x0 = Math.min(x0, z.x - z.w / 2); x1 = Math.max(x1, z.x + z.w / 2); y0 = Math.min(y0, z.y - z.h / 2); y1 = Math.max(y1, z.y + z.h / 2); }
+  const de = (t, at) => { const e = document.createElementNS(SVG, t); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); return e; };
+  // la sede es una tira larga hacia el sur: se acuesta para que quede como se ve en la maqueta (se mira desde el occidente)
+  const acostado = y1 - y0 > (x1 - x0) * 1.6, m = 12, w = x1 - x0, h = y1 - y0;
+  if (estado.seccion === 'estadio') zs.unshift({ id: 'publicidad', x: 0, y: 0, w: 68, h: 105, giro: 0 });
+  const svg = de('svg', { viewBox: acostado ? `${y0 - m} ${-x1 - m} ${h + 2 * m} ${w + 2 * m}` : `${x0 - m} ${y0 - m} ${w + 2 * m} ${h + 2 * m}` }), g = de('g', acostado ? { transform: 'rotate(-90)' } : {});
+  for (const z of zs) { const r = de('rect', { x: z.x - z.w / 2, y: z.y - z.h / 2, width: z.w, height: z.h, transform: `rotate(${z.giro} ${z.x} ${z.y})`, class: 'z' }); r.dataset.id = z.id; r.addEventListener('click', () => irA(z.id)); r.addEventListener('pointerenter', () => encender(z.id)); r.addEventListener('pointerleave', () => encender(null)); g.append(r); }
+  ojo = de('path', { class: 'ojo' }); g.append(ojo); svg.append(g); caja.append(svg); ojoK = Math.max(w, h) / 5; encender(null);
+}
+let ojo = null, ojoK = 30, ojoT = 0;
+function pintarOjo() {
+  if (!ojo || ++ojoT % 3) return; const { camara: c, controles: k } = api(), a = Math.atan2(k.target.z - c.position.z, k.target.x - c.position.x), ab = Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect);
+  // si la cámara queda por fuera del plano, el cono sale desde el borde hacia lo que mira
+  const lejos = Math.hypot(k.target.x - c.position.x, k.target.z - c.position.z), r = Math.min(lejos, ojoK * 2), x = k.target.x - Math.cos(a) * r, y = k.target.z - Math.sin(a) * r;
+  const q = (s) => `${(x + Math.cos(a + s * Math.min(ab, 0.8)) * ojoK).toFixed(1)} ${(y + Math.sin(a + s * Math.min(ab, 0.8)) * ojoK).toFixed(1)}`;
+  ojo.setAttribute('d', `M${x.toFixed(1)} ${y.toFixed(1)}L${q(-1)}L${q(1)}Z`);
+}
+
+// ---------- inventario: todos los espacios de la sección, con lo que está libre y lo que ya se pidió
+function pintarInventario() {
+  const hojas = hojasDe('general'), libres = libresDe('general'), grupos = [];
+  const andar = (id) => { const n = S().nodos[id], hijos = n.hijos || []; if (hijos.length && hijos.every((h) => esHoja(S().nodos[h]))) grupos.push([id, hijos]); else { const sueltos = hijos.filter((h) => esHoja(S().nodos[h])); if (sueltos.length) grupos.push([id, sueltos]); hijos.filter((h) => !sueltos.includes(h)).forEach(andar); } };
+  andar('general');
+  $('[data-inv-titulo]').textContent = `Espacios en ${estado.seccion === 'sede' ? 'la sede' : 'el estadio'}`;
+  $('[data-inv-resumen]').replaceChildren(nuevo('b', { textContent: `${libres.length} libres` }), ` de ${hojas.length}. En dorado los que puedes tomar.`);
+  $('[data-inventario]').replaceChildren(...grupos.map(([id, ids]) => {
+    const n = S().nodos[id], lb = ids.filter((x) => !PAT.de(estado.seccion, x));
+    const cab = nuevo('button', { type: 'button' }, id === 'publicidad' ? 'Vallas LED' : n.nombre, nuevo('small', { textContent: `${id === 'publicidad' ? 'Oriental y detrás de los arcos' : n.ante} · ${plural(lb.length, 'libre', 'libres')}` })); cab.addEventListener('click', () => volverAlMapa(id));
+    const cas = nuevo('div', { className: 'inv-casillas' }, ...ids.map((x) => { const h = S().nodos[x], p = PAT.de(estado.seccion, x), b = nuevo('button', { type: 'button', textContent: h.nombre.replace(/^(Valla|Tapete|Dummy) /, ''), title: `${h.nombre} · ${p?.marca || 'Libre'}` }); b.setAttribute('aria-label', `${h.nombre}, ${p ? 'con ' + (p.marca || 'marca') : 'libre'}`); b.classList.toggle('ocupado', !!p); b.classList.toggle('quiero', elegido(estado.seccion, x)); b.addEventListener('click', () => volverAlMapa(x)); return b; }));
+    const todas = nuevo('button', { type: 'button', className: 'inv-todas', textContent: lb.length && lb.every((x) => elegido(estado.seccion, x)) ? 'Pedidas ✓' : 'Me interesan', disabled: !lb.length }); todas.addEventListener('click', () => pedirGrupo(lb)); todas.setAttribute('aria-label', `Me interesan los libres de ${n.nombre}`);
+    return nuevo('div', { className: 'inv-grupo' }, cab, cas, todas);
+  }));
+}
+function volverAlMapa(id) { esc.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); irA(id); }
 
 // ---------- interior: al llegar, la maqueta se acerca y aparece la imagen generada del lugar por dentro
 const cacheImg = new Map();
@@ -309,7 +334,7 @@ function lamina(im, i) {
 function pintarSuperficies() {
   const marco = $('[data-i-marco]');
   marco.querySelectorAll('.sup-marca').forEach((m) => {
-    const p = PAT.de(estado.seccion, m.dataset.sup);
+    const p = marcaEn(estado.seccion, m.dataset.sup);
     m.classList.toggle('con', !!p); m.replaceChildren();
     marco.querySelectorAll(`[data-sup="${m.dataset.sup}"]`).forEach((x) => x.classList.toggle('ocupada', !!p));
     if (!p) { m.style.background = ''; return; }
@@ -374,7 +399,7 @@ function salirInterior({ rapido = false } = {}) {
   if (interior.hidden) return;
   interior.classList.remove('visible');
   interiorDe = null;
-  setTimeout(() => { if (!interiorDe) { interior.hidden = true; pintarTarjeta(); } }, rapido ? 260 : 520);
+  setTimeout(() => { if (!interiorDe) { interior.hidden = true; pintarAcciones(); } }, rapido ? 260 : 520);
 }
 // en pantallas angostas la imagen no cabe entera: se arrastra de lado a lado para recorrer el lugar
 let arrastre = null, arrastro = false;
@@ -467,7 +492,7 @@ function vecinos() {
   const n = N(), lista = n.padre ? S().nodos[n.padre].hijos : n.hijos?.length ? [null, ...n.hijos] : [];
   const ids = lista.filter((x) => x === null || S().nodos[x]);
   if (ids.length < 2) return [null, null];
-  if (!n.padre) return [null, ids[1]]; // en la vista general la flecha lleva al primer lugar
+  if (!n.padre) return [ids[ids.length - 1], ids[1]]; // en la vista general las flechas llevan al primero y al último
   const i = ids.indexOf(estado.nodo), k = ids.length;
   return [ids[(i - 1 + k) % k], ids[(i + 1) % k]];
 }
@@ -475,17 +500,16 @@ function pintarPasos() {
   const v = vecinos();
   pasos.forEach((b, i) => {
     const id = v[i]; b.hidden = !id; if (!id) return;
-    b.dataset.id = id; b.querySelector('.paso-nombre').textContent = S().nodos[id].nombre;
+    b.dataset.id = id; b.title = S().nodos[id].nombre;
     b.setAttribute('aria-label', `${i ? 'Siguiente' : 'Anterior'}: ${S().nodos[id].nombre}`);
   });
 }
 pasos.forEach((b) => b.addEventListener('click', () => b.dataset.id && irA(b.dataset.id)));
 function subir() { const n = N(); if (n.padre) irA(n.padre); }
-volver.addEventListener('click', subir);
 
 // ---------- ficha (de un lugar, de un espacio publicitario o de una superficie del interior)
 let fichaDe = null;
-function llenarFicha({ ante, titulo, texto, marcas = [], datos = [], vacia = null }) {
+function llenarFicha({ ante, titulo, texto, marcas = [], datos = [] }) {
   $('[data-f-ante]').textContent = ante;
   $('[data-f-titulo]').textContent = titulo;
   $('[data-f-texto]').textContent = texto;
@@ -494,8 +518,6 @@ function llenarFicha({ ante, titulo, texto, marcas = [], datos = [], vacia = nul
   const dl = $('[data-f-datos]'); dl.replaceChildren();
   for (const [k, v] of datos) { const d = document.createElement('div'); d.append(Object.assign(document.createElement('dt'), { textContent: k }), Object.assign(document.createElement('dd'), { textContent: v })); dl.append(d); }
   dl.hidden = !datos.length;
-  $('[data-galeria]').hidden = !vacia;
-  if (vacia) { $('[data-g-vacia-titulo]').textContent = vacia[0]; $('[data-g-vacia-texto]').textContent = vacia[1]; }
 }
 function mostrarFicha() {
   ficha.hidden = false; esc.classList.add('con-ficha');
@@ -509,8 +531,6 @@ function abrirFicha(n) {
   llenarFicha({
     ante: `${S().nombre}${padre && padre.padre ? ' · ' + padre.nombre : ''}`, titulo: n.nombre, texto: f.texto, marcas: f.marcas,
     datos: (f.datos || []).map(([k, v]) => (k === 'Estado' && hoja ? [k, p ? 'Con marca' : 'Disponible'] : [k, v])),
-    // el recuadro dorado solo mientras el espacio está libre; con marca, la marca se ve en la maqueta
-    vacia: f.vacia && !p ? [f.vacia, `${n.ante}. Ponle una marca aquí abajo y mírala en la maqueta.`] : null,
   });
   fichaDe = { tipo: 'nodo', id: estado.nodo };
   if (hoja) {
@@ -562,7 +582,7 @@ function pintarEditor() {
   const p = PAT.de(estado.seccion, edDe.id);
   ed.estado.textContent = p ? 'Con marca' : 'Disponible'; ed.estado.classList.toggle('con', !!p);
   ed.liberar.hidden = !p; ed.quitar.hidden = !edLogo; ed.logoTxt.textContent = edLogo ? 'Cambiar logo' : 'Subir logo';
-  const rec = PAT.recientes();
+  const mia = PAT.miMarca(), rec = [...(mia ? [mia] : []), ...PAT.recientes().filter((r, i, l) => l.findIndex((x) => x.marca === r.marca) === i && (!mia || r.marca !== mia.marca))].slice(0, 8);
   ed.recientes.hidden = !rec.length;
   ed.recientes.replaceChildren(...rec.map((r) => {
     const b = document.createElement('button'); b.className = 'reciente'; b.title = `Poner ${r.marca || 'esta marca'}`;
@@ -595,14 +615,12 @@ ed.liberar.addEventListener('click', () => { if (!edDe) return; ed.marca.value =
 // cualquier cambio: repinta los paneles 3D, las superficies, la lista y el resumen
 PAT.alCambiar((seccion, ids) => {
   const a = apis[seccion];
-  if (a) for (const id of ids) if (a.existe(id)) a.pintar(id, PAT.de(seccion, id));
+  if (a) for (const id of ids) if (a.existe(id)) a.pintar(id, marcaEn(seccion, id));
   if (seccion !== estado.seccion) return;
-  pintarSuperficies(); pintarEditor(); pintarResumen(); pintarTarjeta(); pintarPropuesta();
-  lista.querySelectorAll('button[data-id]').forEach((b) => pintarDato(b, b.dataset.id));
+  pintarSuperficies(); pintarEditor(); pintarAcciones(); pintarDock(); pintarInventario(); pintarPropuesta();
   if (fichaDe) {
     const est = PAT.de(seccion, fichaDe.id) ? 'Con marca' : 'Disponible';
     $('[data-f-datos]').querySelectorAll('div').forEach((d) => { if (d.querySelector('dt').textContent === 'Estado') d.querySelector('dd').textContent = est; });
-    if (fichaDe.tipo === 'nodo' && PAT.de(seccion, fichaDe.id)) $('[data-galeria]').hidden = true;
   }
 });
 
@@ -616,17 +634,23 @@ const elegido = (sec, id) => elegidos.some((e) => clave(e.seccion, e.id) === cla
 function describir(sec, id) {
   // espacios del árbol o superficies de un interior ("sup:imagen:superficie")
   const nodos = SECCIONES[sec].nodos;
-  if (nodos[id]) { const n = nodos[id], padre = nodos[n.padre]; return { nombre: n.nombre, detalle: `${padre && n.padre !== 'general' ? padre.nombre + ' · ' : ''}${n.ante}` }; }
+  if (nodos[id]) { const n = nodos[id], padre = nodos[n.padre]; return { nombre: n.nombre, detalle: `${padre && n.padre !== 'general' && !n.ante.includes(padre.nombre) ? padre.nombre + ' · ' : ''}${n.ante}` }; }
   const [, im, sid] = id.split(':');
   for (const [nid, n] of Object.entries(nodos)) for (const i of n.interior || []) if (i.nombre === im) {
     const sup = i.superficies.find((x) => x.id === sid); if (sup) return { nombre: sup.nombre, detalle: `${n.nombre} · ${sup.medida}`, nodo: nid };
   }
   return { nombre: id, detalle: '' };
 }
+function pedirGrupo(ids) {
+  const faltan = ids.filter((x) => !elegido(estado.seccion, x));
+  if (faltan.length) elegidos.push(...faltan.map((id) => ({ seccion: estado.seccion, id }))); else elegidos = elegidos.filter((e) => e.seccion !== estado.seccion || !ids.includes(e.id));
+  guardarPropuesta(); latir(); avisar(faltan.length ? `${plural(faltan.length, 'espacio agregado', 'espacios agregados')} a tu propuesta` : 'Quitados de tu propuesta');
+}
+function latir() { const b = $('[data-propuesta-abrir]'); b.classList.remove('late'); void b.offsetWidth; b.classList.add('late'); }
 function guardarPropuesta() { try { localStorage.setItem(CLAVE_P, JSON.stringify(elegidos)); } catch { /* sin espacio */ } pintarPropuesta(); }
 function alternarPropuesta(sec, id) {
   if (elegido(sec, id)) elegidos = elegidos.filter((e) => clave(e.seccion, e.id) !== clave(sec, id));
-  else { elegidos.push({ seccion: sec, id }); const b = $('[data-propuesta-abrir]'); b.classList.remove('late'); void b.offsetWidth; b.classList.add('late'); }
+  else { elegidos.push({ seccion: sec, id }); latir(); avisar('Agregado a tu propuesta'); }
   guardarPropuesta();
 }
 function marcarQuiero(b, sec, id) {
@@ -647,11 +671,14 @@ function pintarPropuesta() {
     quitar.addEventListener('click', () => alternarPropuesta(e.seccion, e.id));
     li.append(ir, quitar); return li;
   }));
-  if (T.quiero && !tarjeta.hidden) marcarQuiero(T.quiero, estado.seccion, estado.nodo);
+  const suma = $('[data-propuesta-suma]'); suma.hidden = !elegidos.length;
+  suma.textContent = ['sede', 'estadio'].map((s) => [s, elegidos.filter((e) => e.seccion === s).length]).filter(([, n]) => n).map(([s, n]) => `${n} en ${s === 'sede' ? 'la sede' : 'el estadio'}`).join(' + ');
+  $('[data-propuesta-wa]').href = 'https://wa.me/?text=' + encodeURIComponent(textoPropuesta());
+  pintarAcciones(); pintarInventario();
   if (edDe) marcarQuiero(ed.quiero, estado.seccion, edDe.id);
 }
 async function irAEspacio(sec, id) {
-  $('#explorar').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+  esc.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
   const d = describir(sec, id), nodo = d.nodo || id;
   if (sec !== estado.seccion) await cambiarSeccion(sec, { nodo }); else await irA(nodo);
 }
@@ -664,21 +691,60 @@ function cerrarPropuesta() { propuesta.classList.remove('abierta'); setTimeout((
 $('[data-propuesta-abrir]').addEventListener('click', abrirPropuesta);
 $('[data-propuesta-cerrar]').addEventListener('click', cerrarPropuesta);
 $('[data-propuesta-vaciar]').addEventListener('click', () => { elegidos = []; guardarPropuesta(); });
+function textoPropuesta() {
+  const mia = PAT.miMarca()?.marca, porSec = Object.keys(SECCIONES).map((s) => [s, elegidos.filter((e) => e.seccion === s)]).filter(([, l]) => l.length);
+  return `${mia ? mia + ': espacios' : 'Espacios'} que nos interesan con el Inter de Bogotá\n\n` + porSec.map(([s, l]) => `*${SECCIONES[s].nombre}* (${l.length})\n` + l.map((e) => { const d = describir(e.seccion, e.id); return `- ${d.nombre} · ${d.detalle}`; }).join('\n')).join('\n\n') + `\n\n${location.href.split('#')[0]}`;
+}
 $('[data-propuesta-copiar]').addEventListener('click', async () => {
-  const lineas = elegidos.map((e, i) => { const d = describir(e.seccion, e.id), p = PAT.de(e.seccion, e.id); return `${i + 1}. ${SECCIONES[e.seccion].nombre} · ${d.nombre} (${d.detalle})${p?.marca ? ` — con ${p.marca}` : ''}`; });
-  const texto = `Espacios que nos interesan · Inter de Bogotá\n\n${lineas.join('\n')}\n\nVisto en ${location.href.split('#')[0]}`;
-  const nota = $('[data-propuesta-nota]');
-  try { await navigator.clipboard.writeText(texto); nota.textContent = 'Lista copiada. Pégala en un correo o WhatsApp para el área comercial del Inter.'; }
-  catch { nota.textContent = texto; }
+  const nota = $('[data-propuesta-nota]'), texto = textoPropuesta();
+  try { await navigator.clipboard.writeText(texto); nota.textContent = 'Lista copiada. Pégala en un correo o en WhatsApp.'; } catch { nota.textContent = texto; }
 });
-pintarPropuesta();
+
+// ---------- tu marca: se define una vez y viste todos los espacios libres (sin tocar los que ya tienen marca)
+const panelM = $('[data-mimarca]'), mm = { marca: $('[data-mm-marca]'), logo: $('[data-mm-logo]'), fondo: $('[data-mm-fondo]'), texto: $('[data-mm-texto]') };
+let mmLogo = null, mmPausa = 0;
+const COLORES = [['#ffffff', '#111111'], ['#000000', '#ffffff'], ['#000000', '#e9cea9'], ['#e30613', '#ffffff'], ['#0a3d91', '#ffffff'], ['#ffd200', '#111111'], ['#0f8a4b', '#ffffff'], ['#ff6a13', '#111111']];
+$('[data-mm-colores]').append(...COLORES.map(([f, t]) => { const b = nuevo('button', { type: 'button', textContent: 'Aa' }); b.style.background = f; b.style.color = t; b.setAttribute('aria-label', `Fondo ${f}, letra ${t}`); b.addEventListener('click', () => { mm.fondo.value = f; mm.texto.value = t; cambioMiMarca(); }); return b; }));
+function vestirTodo(gira) {
+  // de los espacios más cercanos a los más lejanos, como una ola
+  for (const [sec, a] of Object.entries(apis)) {
+    const c = a.camara.position, l = a.espacios.filter((m) => !PAT.de(sec, m.userData.id)).sort((p, q) => p.position.distanceTo(c) - q.position.distanceTo(c));
+    l.forEach((m, i) => a.pintar(m.userData.id, marcaEn(sec, m.userData.id), { gira: gira && sec === estado.seccion, espera: Math.min(1800, i * 45) }));
+  }
+  bVestir.setAttribute('aria-pressed', String(estado.vestido)); pintarSuperficies(); pintarAcciones();
+}
+function pintarMiMarca() {
+  const p = PAT.miMarca(), v = $('[data-mm-vista]'), mu = $('[data-mm-muestra]'), alma = () => [...(p?.logo ? [nuevo('img', { src: p.logo, alt: '' })] : [])];
+  v.style.background = p?.fondo || '#f3f3f3'; v.style.color = p?.texto || '#9a9a9a'; v.replaceChildren(...alma(), ...(p?.marca || !p ? [nuevo('span', { textContent: p?.marca || 'Tu marca aquí' })] : []));
+  v.style.fontSize = Math.min(40, 620 / Math.max(8, (p?.marca || '').length + (p?.logo ? 8 : 0))) + 'px';
+  mu.style.background = p?.fondo || ''; mu.style.color = p?.texto || ''; mu.replaceChildren(...(p?.logo ? alma() : [p?.marca ? p.marca[0].toUpperCase() : '+']));
+  $('[data-mm-txt]').textContent = p?.marca || 'Tu marca';
+  $('[data-mm-vestir]').disabled = !p; $('[data-mm-borrar]').hidden = !p; $('[data-mm-quitar-logo]').hidden = !mmLogo; $('[data-mm-logo-txt]').textContent = mmLogo ? 'Cambiar logo' : 'Subir logo';
+}
+function cambioMiMarca() {
+  const p = { marca: mm.marca.value.trim(), fondo: mm.fondo.value, texto: mm.texto.value, logo: mmLogo };
+  if (!PAT.ponerMiMarca(p.marca || p.logo ? p : null)) $('[data-mm-nota]').textContent = 'No se pudo guardar en este navegador: se ve ahora, pero se pierde al cerrar.';
+  if (!PAT.miMarca()) estado.vestido = false;
+  pintarMiMarca(); clearTimeout(mmPausa); mmPausa = setTimeout(() => vestirTodo(false), 140); pintarPropuesta();
+}
+{ const p = PAT.miMarca(); if (p) { mm.marca.value = p.marca || ''; mm.fondo.value = p.fondo; mm.texto.value = p.texto; mmLogo = p.logo || null; } }
+[mm.marca, mm.fondo, mm.texto].forEach((x) => x.addEventListener('input', cambioMiMarca));
+mm.logo.addEventListener('change', async () => { const f = mm.logo.files[0]; if (!f) return; try { mmLogo = await PAT.leerLogo(f); cambioMiMarca(); } catch { $('[data-mm-nota]').textContent = 'No se pudo leer esa imagen. Prueba con PNG, JPG o SVG.'; } mm.logo.value = ''; });
+$('[data-mm-quitar-logo]').addEventListener('click', () => { mmLogo = null; cambioMiMarca(); });
+$('[data-mm-borrar]').addEventListener('click', () => { mm.marca.value = ''; mmLogo = null; cambioMiMarca(); });
+function abrirMiMarca() { pintarMiMarca(); cerrarPropuesta(); panelM.hidden = false; requestAnimationFrame(() => requestAnimationFrame(() => panelM.classList.add('abierta'))); setTimeout(() => (tactil ? $('#mimarca-titulo') : mm.marca).focus({ preventScroll: true }), 80); }
+function cerrarMiMarca() { panelM.classList.remove('abierta'); setTimeout(() => { if (!panelM.classList.contains('abierta')) panelM.hidden = true; }, 330); }
+$('[data-mimarca-abrir]').addEventListener('click', abrirMiMarca); $('[data-mimarca-cerrar]').addEventListener('click', cerrarMiMarca);
+$('[data-mm-vestir]').addEventListener('click', () => { cerrarMiMarca(); esc.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); estado.vestido = true; setTimeout(() => { vestirTodo(true); avisar(`Tu marca en ${libresDe('general').length} espacios libres`); }, 380); });
+bVestir.addEventListener('click', () => { if (!PAT.miMarca()) return abrirMiMarca(); estado.vestido = !estado.vestido; vestirTodo(true); });
+pintarMiMarca(); pintarPropuesta();
 
 // ---------- mouse sobre la maqueta: señalar, etiqueta y clic
 let pend = false, ultimo = null, abajo = null;
 function revisar() {
   pend = false;
   const a = api();
-  if (!a || !ultimo || a.volando || ultimo.target.closest('[data-ficha], .volver, .filtros, .ver-fotos, .paso, .interior')) { etiqueta.hidden = true; return; }
+  if (!a || !ultimo || a.volando || ultimo.target.closest('[data-ficha], .dock, .modos, .herramientas, .minimapa, .lugar, .interior')) { etiqueta.hidden = true; return; }
   const id = a.señalar(ultimo.clientX, ultimo.clientY);
   const n = id && S().nodos[id];
   if (!n || id === estado.nodo) { encender(null); etiqueta.hidden = true; esc.classList.remove('encima'); return; }
@@ -701,11 +767,12 @@ if (!tactil) {
 esc.addEventListener('pointerdown', (e) => (abajo = [e.clientX, e.clientY]));
 esc.addEventListener('click', (e) => {
   const a = api();
-  if (!a || a.volando || e.target.closest('[data-ficha], .volver, .filtros, .ver-fotos, .paso, .interior')) return;
+  if (!a || e.detail > 1 || a.volando || e.target.closest('[data-ficha], .dock, .modos, .herramientas, .minimapa, .lugar, .interior')) return;
   if (abajo && Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 6) return; // fue un arrastre para girar
   const id = a.señalar(e.clientX, e.clientY);
   if (id && S().nodos[id] && id !== estado.nodo) irA(id);
 });
+esc.addEventListener('dblclick', (e) => { if (e.target.matches('.lienzo')) { ++estado.vuelo; esc.classList.remove('volando'); api()?.acercarA(e.clientX, e.clientY); } });
 
 // ---------- secciones (pestañas)
 const pestanas = [...document.querySelectorAll('[role="tab"]')];
@@ -717,25 +784,29 @@ async function cambiarSeccion(id, { nodo = 'general', inmediato = true } = {}) {
   if (!SECCIONES[id]) return;
   const cambia = id !== estado.seccion;
   apis[estado.seccion]?.activar(false);
-  estado.seccion = id; estado.filtro = 'todo';
+  estado.seccion = id;
   pestanas.forEach((p) => { const on = p.dataset.seccion === id; p.setAttribute('aria-selected', String(on)); p.tabIndex = on ? 0 : -1; });
   esc.setAttribute('aria-labelledby', 'tab-' + id); barra();
   document.querySelectorAll('[data-lienzo]').forEach((c) => (c.hidden = c.dataset.lienzo !== id));
   rotulosDe = []; rotulos.replaceChildren(); cerrarFicha(); salirInterior({ rapido: true });
   estado.nodo = S().nodos[nodo] ? nodo : 'general';
-  textos(); pintarLista(); pintarFiltros(); hash();
+  textos(); pintarInventario(); hash(); ojo = null; $('[data-minimapa]').replaceChildren();
+  bTv.hidden = bPartido.hidden = id !== 'estadio'; bPartido.setAttribute('aria-pressed', String(!!apis[id]?.esPartido));
+  $('[data-cargando-txt]').textContent = id === 'sede' ? 'Armando la sede' : 'Armando el estadio';
   const listo = !!apis[id];
-  if (!listo) { cargando.hidden = false; esc.classList.add('cargando-escena'); }
+  if (!listo) { cargando.hidden = false; cargando.classList.remove('fuera'); esc.classList.add('cargando-escena'); }
   const a = await cargarEscena(id);
   if (estado.seccion !== id) return;
-  a.activar(estado.visible);
-  if (!listo || cambia) {
-    // entrada: arranca desde la vista general y, si se pidió un lugar, vuela hasta él
-    await a.ir(S().nodos.general.vista || 'general', { inmediato: true });
-    setTimeout(() => { cargando.hidden = true; esc.classList.remove('cargando-escena'); }, 250);
-  }
-  await irA(estado.nodo, { inmediato: inmediato && estado.nodo === 'general' });
+  a.activar(estado.visible); armarMinimapa();
+  const general = estado.nodo === 'general';
+  if (cambia || !llegadas.has(id)) await a.ir('general' in a.vistas ? 'general' : 'completo', { inmediato: true, reposo: true });
+  setTimeout(() => { cargando.classList.add('fuera'); esc.classList.remove('cargando-escena'); setTimeout(() => (cargando.hidden = cargando.classList.contains('fuera')), 520); }, listo ? 0 : 200);
+  if (general && estado.alaVista && !llegadas.has(id)) return llegar();
+  if (!general) llegadas.add(id);
+  await irA(estado.nodo, { inmediato: inmediato && general });
 }
+// la primera vez que se ve cada maqueta, la cámara baja desde lejos dando la vuelta hasta la vista general
+function llegar() { llegadas.add(estado.seccion); return irA('general', { desde: estado.seccion === 'sede' ? { giro: -0.75, lejos: 1.55 } : { giro: 1.15, lejos: 1.6 } }); }
 pestanas.forEach((p, i) => {
   p.addEventListener('click', () => { if (p.dataset.seccion !== estado.seccion) cambiarSeccion(p.dataset.seccion); else irA('general'); });
   p.addEventListener('keydown', (e) => {
@@ -748,14 +819,15 @@ pestanas.forEach((p, i) => {
 // ---------- portada
 const portada = $('[data-portada]'), video = portada.querySelector('video');
 document.querySelectorAll('[data-entrar]').forEach((b) => b.addEventListener('click', () => {
-  $('#explorar').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+  esc.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
   if (b.dataset.entrar !== estado.seccion) cambiarSeccion(b.dataset.entrar);
 }));
 $('[data-inicio]').addEventListener('click', (e) => { e.preventDefault(); scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); });
 if (reduce) video.removeAttribute('autoplay'), video.pause();
 new IntersectionObserver(([e]) => { if (reduce) return; e.isIntersecting ? video.play().catch(() => {}) : video.pause(); }).observe(portada);
 // la maqueta solo dibuja cuando se ve
-new IntersectionObserver(([e]) => { estado.visible = e.isIntersecting; apis[estado.seccion]?.activar(estado.visible); }, { rootMargin: '200px' }).observe(esc);
+new IntersectionObserver(([e]) => { estado.visible = e.isIntersecting; apis[estado.seccion]?.activar(estado.visible); }, { rootMargin: '100px' }).observe(esc);
+new IntersectionObserver(([e]) => { estado.alaVista = e.intersectionRatio > 0.55; if (estado.alaVista && api() && estado.nodo === 'general' && !llegadas.has(estado.seccion)) llegar(); }, { threshold: [0, 0.6, 1] }).observe(esc);
 
 // ---------- teclado
 addEventListener('keydown', (e) => {
@@ -765,12 +837,13 @@ addEventListener('keydown', (e) => {
     const b = pasos[e.key === 'ArrowRight' ? 1 : 0]; if (!b.hidden) { e.preventDefault(); b.click(); } return;
   }
   if (e.key !== 'Escape') return;
-  if (!propuesta.hidden) cerrarPropuesta();
+  if (!panelM.hidden) cerrarMiMarca();
+  else if (!propuesta.hidden) cerrarPropuesta();
   else if (!ficha.hidden) cerrarFicha();
   else if (!interior.hidden) salirInterior();
   else subir();
 });
-addEventListener('resize', barra);
+addEventListener('resize', () => { barra(); medirMargenes(); });
 document.fonts?.ready.then(barra);
 
 // ---------- arranque (#sede--cancha-2, #estadio--led…)
@@ -781,7 +854,7 @@ function desdeHash() {
 addEventListener('hashchange', () => { const { s, n } = desdeHash(); if (s !== estado.seccion) cambiarSeccion(s, { nodo: n }); else if (n !== estado.nodo) irA(n); });
 {
   const { s, n, conHash } = desdeHash();
-  if (conHash) $('#explorar').scrollIntoView();
+  if (conHash) esc.scrollIntoView({ behavior: 'instant' });
   cambiarSeccion(s, { nodo: n });
   // el estadio se precarga en segundo plano para que la pestaña abra al instante
   setTimeout(() => cargarEscena(s === 'sede' ? 'estadio' : 'sede').then((a) => a.activar(false)), 2500);

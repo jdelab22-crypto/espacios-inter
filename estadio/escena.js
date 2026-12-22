@@ -11,7 +11,8 @@ import {
   CANCHA, PASTO, FRANJA, SEGMENTOS, TRIBUNAS, TORRES, ALTO_TORRE, BANCOS, ANEXOS, GIRO_NORTE,
   SIN_ARBOLES, CAMARAS,
 } from './datos.js';
-import { crearEspacio, crearZona, crearResaltes, armar } from '../motor.js';
+import { crearEspacio, crearZona, crearResaltes, armar, esquinas } from '../motor.js';
+import { crearJugadores, crearBalon, partido, crearPublico, crearHaz } from '../vida.js';
 
 // ---------- utilidades de coordenadas (x local, y local, altura) → three (X, Y arriba, Z = -y)
 const P = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
@@ -21,6 +22,7 @@ const azar = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 
 
 
 export async function crear(lienzo) {
+  const noche = { value: 0 }; // 0 = de día, vacío; 1 = partido de noche (lo comparten la foto proyectada, el cielo, la gente y las luces)
   let proy = null; // fotos de Higgsfield proyectadas sobre el 3D (ver proyeccion.js)
   // ---------- escena
   const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
@@ -52,12 +54,12 @@ export async function crear(lienzo) {
   // celular de pie, con más ángulo vertical, se veía una franja negra); el Sky solo da la luz del entorno
   const domo = new THREE.Mesh(new THREE.SphereGeometry(40000, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
-    uniforms: { horizonte: { value: new THREE.Color('#d3dde6') }, cenit: { value: new THREE.Color('#8fb1d2') } },
+    uniforms: { uNoche: noche, horizonte: { value: new THREE.Color('#d3dde6') }, cenit: { value: new THREE.Color('#8fb1d2') } },
     vertexShader: 'varying vec3 vD; void main() { vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform vec3 horizonte; uniform vec3 cenit; varying vec3 vD; void main() { float t = clamp(vD.y * 1.6, 0.0, 1.0); gl_FragColor = vec4(mix(horizonte, cenit, pow(t, 0.7)), 1.0); }',
+    fragmentShader: 'uniform float uNoche; uniform vec3 horizonte; uniform vec3 cenit; varying vec3 vD; void main() { float t = clamp(vD.y * 1.6, 0.0, 1.0); vec3 dia = mix(horizonte, cenit, pow(t, 0.7)), osc = mix(vec3(0.115, 0.13, 0.19), vec3(0.018, 0.024, 0.05), pow(t, 0.5)); gl_FragColor = vec4(mix(dia, osc, uNoche), 1.0); }',
   }));
   domo.userData.sinFoto = true; domo.userData.sinProfundidad = true; domo.renderOrder = -10;
-  escena.add(domo); escena.background = new THREE.Color('#ff00ff'); // PRUEBA
+  escena.add(domo);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   {
@@ -210,7 +212,7 @@ export async function crear(lienzo) {
     }
     const copa = new THREE.IcosahedronGeometry(1, 1);
     const tronco = new THREE.CylinderGeometry(0.12, 0.2, 1, 6); tronco.translate(0, 0.5, 0);
-    const mCopa = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
+    const mCopa = new THREE.MeshStandardMaterial({ color: 0x96985c, roughness: 0.95, flatShading: true });
     const mTronco = new THREE.MeshStandardMaterial({ color: 0x4b3a2a, roughness: 1 });
     const copas = new THREE.InstancedMesh(copa, mCopa, puntos.length * 3);
     const troncos = new THREE.InstancedMesh(tronco, mTronco, puntos.length);
@@ -229,7 +231,7 @@ export async function crear(lienzo) {
       s.set(1, alto - radio * 0.6, 1); m.compose(P(x, y, 0), q, s); troncos.setMatrixAt(k, m);
     });
     copas.castShadow = copas.receiveShadow = true; troncos.castShadow = true;
-    if (proy) { proy.parchear([mCopa, mTronco]); requestAnimationFrame(() => proy.profundidades()); }
+    if (proy) { copas.userData.sinFoto = true; proy.parchear([mTronco]); requestAnimationFrame(() => proy.profundidades()); }
     escena.add(copas, troncos);
     estado.arboles = puntos.length;
   }
@@ -653,10 +655,11 @@ export async function crear(lienzo) {
     const malla = new THREE.InstancedMesh(caja1, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), casas.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(ARRIBA, (azar() - 0.5) * 0.1), sc = new THREE.Vector3(), col = new THREE.Color();
     const tonos = ['#8f5440', '#9c6149', '#a8705a', '#c9bda8', '#b9b2a6', '#7e4a3a', '#d4cfc4'];
+    const GRIS = new THREE.Color('#8d8a86');
     casas.forEach(([x, y], i) => {
       const torre = azar() < 0.035, alto = torre ? 26 + azar() * 22 : 6 + azar() * 7;
       sc.set(14 + azar() * 6, alto, 14 + azar() * 6); m.compose(P(x, y, 0), q, sc); malla.setMatrixAt(i, m);
-      col.set(tonos[(azar() * tonos.length) | 0]); malla.setColorAt(i, col);
+      col.set(tonos[(azar() * tonos.length) | 0]).lerp(GRIS, 0.4); malla.setColorAt(i, col);
     });
     malla.receiveShadow = true; escena.add(malla);
   }
@@ -665,7 +668,7 @@ export async function crear(lienzo) {
   malla.userData.sillas = true;
   // sinFoto: las fotos todavía muestran gradas en la esquina de la pantalla, que no tiene: ahí queda la maqueta
   // las fotos salen cálidas y lavadas (luz de tarde): se enfrían, se satura el verde y sube el contraste
-  proy = crearProyeccion({ renderer, escena, P, sinFoto: [37.4, 56.4, 1e5, 1e5], grado: { balance: [0.88, 1.0, 1.32], saturacion: 1.25, contraste: 1.15, brillo: 1.06, verde: 1 } });
+  proy = crearProyeccion({ renderer, escena, P, noche, sinFoto: [37.4, 56.4, 1e5, 1e5], grado: { balance: [0.92, 1.0, 1.2], saturacion: 1.2, contraste: 1.15, brillo: 1.06, verde: 1 } });
 
   // ---------- espacios publicitarios
   // LED a lo largo del costado oriental (lo que ve la cámara de TV desde la Occidental), 10 vallas en la
@@ -719,33 +722,67 @@ export async function crear(lienzo) {
   }
   zona('pantalla', P(48.6, 68.6, 9), new THREE.Vector3(11, 8, 4), Math.atan2(48.6, 68.6));
 
-  // ---------- vistas
-  const V = (pos, mira, fov = 40) => ({ pos: P(...pos), mira: P(...mira), fov });
-  const vistas = Object.fromEntries(Object.entries(CAMARAS).map(([k, c]) => [k, V(c.pos, c.mira, c.fov)]));
-  Object.assign(vistas, {
-    tv: V([-46, 0, 30], [40, 0, 1], 44),
-    completo: V([-92, -34, 140], [-4, 0, 0], 44), // el estadio entero desde arriba (Todo), llenando la pantalla
-    'fondo-norte': V([-36, 28, 10], [-4, 57.3, 0.6], 56),
-    'fondo-sur': V([-12, -14, 34], [0, -54, 0], 54),
-    cancha: V([-75, -70, 70], [5, 5, 0], 40),
-    pantalla: V([10, 30, 22], [48, 68, 10], 42),
-  });
-  for (let k = 1; k <= 8; k++) for (const [l, s] of [['n', 1], ['s', -1]]) vistas[`valla-${l}-${k}`] = V([VALLA_X(k) - 4, s * 40, 5], [VALLA_X(k), s * 57.3, 0.6], 36);
-  vistas.led = vistas.tv;
-  vistas['led-norte'] = V([-30, 22, 14], [0, 59.6, 1.5], 50); vistas['led-sur'] = V([-30, -22, 14], [0, -59.6, 1.5], 50);
-  vistas['vallas-oriental'] = V([-8, 0, 12], [43, 0, 3], 54);
-  for (let k = 1; k <= 10; k++) vistas[`valla-or-${k}`] = V([10, VALLA_OR(k) * 0.8, 9], [42.5, VALLA_OR(k), 2], 40);
-  vistas['tapete-1'] = V([-34, 40, 14], [-15, 55, 0], 40); vistas['tapete-2'] = V([-6, 40, 14], [15, 55, 0], 40);
-  vistas['tapete-3'] = V([-34, -40, 14], [-15, -55, 0], 40); vistas['tapete-4'] = V([-6, -40, 14], [15, -55, 0], 40);
-  // los dummies se miran desde el lado de la cámara de TV, que es para quien están girados
-  vistas['dummy-1'] = V([-8, 24, 16], [31, 56, 0], 38); vistas['dummy-2'] = V([-8, -24, 16], [31, -56, 0], 38);
-  vistas.dummies = V([-58, 0, 40], [28, 0, 0], 56); // como la toma de TV, abierta: los dos dummies en las esquinas
-  const anclas = Object.fromEntries([...espacios, ...zonas].map((m) => [m.userData.id, m.position.clone().add(new THREE.Vector3(0, m.userData.tipo === 'zona' ? 10 : 2.2, 0))]));
-  anclas.led = P(38.4, 0, 3);
+  // ---------- vistas: la dirección es la de las fotos proyectadas (así la foto cae en su sitio) y la distancia la
+  // calcula el encuadre para que "puntos" llene la pantalla; "vertical" es la misma vista para un celular de pie
+  const V = (pos, mira, fov = 40, mas = {}) => ({ pos: P(...pos), mira: P(...mira), fov, ...mas, ...(mas.vertical ? { vertical: { pos: P(...mas.vertical[0]), mira: P(...mas.vertical[1]) } } : {}) });
+  const porId = Object.fromEntries(espacios.map((m) => [m.userData.id, m]));
+  const pts = (...ids) => ids.flatMap((id) => esquinas(porId[id]));
+  const caja3 = (x0, x1, y0, y1, h) => [x0, x1].flatMap((x) => [y0, y1].flatMap((y) => [P(x, y, 0), P(x, y, h)]));
+  const serie = (pre, n) => Array.from({ length: n }, (_, k) => `${pre}${k + 1}`);
+  const tribuna = (id) => { const g = SEGMENTOS.find((x) => x.id === id), f = FONDO[id], s = Math.sign; return g.A[0] === g.B[0] || Math.abs(g.A[0]) > 42 ? caja3(g.A[0], g.A[0] + s(g.A[0]) * f, g.A[1], g.B[1], ALTO[id]) : caja3(g.A[0], g.B[0], g.A[1], g.A[1] + s(g.A[1]) * f, ALTO[id]); };
+  const vistas = {
+    completo: V([-60, 2, 128], [18, 3, 0], 40, { puntos: [...caja3(-76, 0, -58, 62, 17), ...caja3(0, 52, -64, 74, 8)], aire: 0.97, vertical: [[-46, -150, 150], [0, 0, 0]] }),
+    tv: V([-46, 0, 30], [40, 0, 1], 40, { puntos: [...pts('led'), P(8, 0, 0)], aire: 1.02, vertical: [[-34, -66, 26], [34, 0, 1]] }),
+    norte: V([0, -2, 46], [0, 70, 4], 40, { puntos: tribuna('norte'), vertical: [[-38, 0, 30], [6, 68, 4]] }),
+    oriental: V([-30, 2, 46], [46, 4, 4], 42, { puntos: tribuna('oriental'), vertical: [[-14, -62, 34], [46, 6, 4]] }),
+    'occidental-norte': V([24, 22, 58], [-62, 42, 6], 40, { puntos: tribuna('occidental-norte') }),
+    'occidental-sur': V([24, -40, 54], [-60, -42, 6], 40, { puntos: tribuna('occidental-sur') }),
+    'zona-vip': V([6, 26, 21], [-60, 40, 8], 40, { puntos: caja3(-50, -66, 18, 62, 17), aire: 1.02 }),
+    'fondo-norte': V([-14, 14, 15], [0, 57.3, 1], 44, { puntos: pts('valla-n-1', 'valla-n-8', 'led-norte'), vertical: [[-34, 34, 9], [2, 57, 1]] }),
+    'fondo-sur': V([-14, -14, 15], [0, -57.3, 1], 44, { puntos: pts('valla-s-1', 'valla-s-8', 'led-sur'), vertical: [[-34, -34, 9], [2, -57, 1]] }),
+    tapetes: V([-60, 0, 62], [0, 0, 0], 40, { puntos: pts(...serie('tapete-', 4)), vertical: [[-40, -90, 70], [0, 0, 0]] }),
+    dummies: V([-46, 0, 40], [28, 0, 0], 44, { puntos: pts('dummy-1', 'dummy-2'), vertical: [[-34, -90, 46], [28, 0, 0]] }),
+    pantalla: V([10, 30, 22], [48, 68, 10], 42, { puntos: caja3(43, 54, 63, 74, 22), aire: 1.35 }),
+    'led-norte': V([-18, 20, 13], [0, 59.6, 1.7], 42, { puntos: pts('led-norte'), vertical: [[-36, 38, 10], [0, 59, 1.7]] }),
+    'led-sur': V([-18, -20, 13], [0, -59.6, 1.7], 42, { puntos: pts('led-sur'), vertical: [[-36, -38, 10], [0, -59, 1.7]] }),
+    'vallas-oriental': V([-8, 0, 13], [43, 0, 2.4], 44, { puntos: pts('valla-or-1', 'valla-or-10'), vertical: [[20, -62, 9], [43, 0, 2.4]] }),
+  };
+  vistas.led = vistas.tv; vistas.publicidad = vistas.completo;
+  // cada espacio de cerca: el panel ocupa buena parte de la pantalla y se alcanza a ver lo que tiene al lado
+  const solo = (id, pos, mira) => (vistas[id] = V(pos, mira, 34, { puntos: pts(id), aire: 2.1 }));
+  for (let k = 1; k <= 8; k++) for (const [l, s] of [['n', 1], ['s', -1]]) solo(`valla-${l}-${k}`, [VALLA_X(k) - 5, s * 40, 5], [VALLA_X(k), s * 57.3, 0.6]);
+  for (let k = 1; k <= 10; k++) solo(`valla-or-${k}`, [14, VALLA_OR(k) - 7, 8], [42.5, VALLA_OR(k), 2.2]);
+  for (const [k, x, s] of [[1, -15, 1], [2, 15, 1], [3, -15, -1], [4, 15, -1]]) solo(`tapete-${k}`, [x - 10, s * 36, 12], [x, s * 55, 0.3]);
+  solo('dummy-1', [-8, 24, 16], [31, 56, 0.4]); solo('dummy-2', [-8, -24, 16], [31, -56, 0.4]);
+  const anclas = Object.fromEntries([...espacios, ...zonas].map((m) => [m.userData.id, m.position.clone().add(new THREE.Vector3(0, m.userData.tipo === 'zona' ? 8 : 2.6, 0))]));
+  anclas.led = P(38.4, 0, 3); anclas['led-norte'] = P(-24, 59.6, 4); anclas['led-sur'] = P(-24, -59.6, 4);
+  anclas['fondo-norte'] = P(8, 57.3, 3); anclas['fondo-sur'] = P(8, -57.3, 3); anclas['vallas-oriental'] = P(42.5, -24, 4.5);
+  anclas.publicidad = P(0, 0, 1); anclas.led = P(38.4, 24, 2); anclas['vallas-oriental'] = P(42.5, -20, 3); anclas.dummies = P(31, -56, 1); anclas.tapetes = P(-15, -55, 1); anclas['fondo-sur'] = P(12, -57.3, 1.5);
   // dentro de las tribunas occidentales: arriba la zona VIP, abajo las tiendas de comida y por fuera los accesos
-  Object.assign(anclas, { 'zona-vip': P(-60, 42, 14), 'comidas-norte': P(-58, 26, 4), 'comidas-sur': P(-58, -42, 4), accesos: P(-70, -55, 6) });
+  Object.assign(anclas, { 'zona-vip': P(-60, 42, 14), 'comidas-norte': P(-52, 22, 3), 'comidas-sur': P(-49, -34, 3), accesos: P(-70, -55, 6) });
 
   proy.parchearEscena();
   proy.profundidades();
-  return armar({ renderer, escena, camara, controles, lienzo, vistas, espacios, zonas, resaltes, anclas, antesDeRender: (cam) => proy.actualizar(cam) });
+
+  // ---------- día de partido: 22 jugadores, público, torres encendidas y ciudad con luces
+  const jug = crearJugadores(escena, { cuantos: 22, noche, escala: 1.3, uniforme: (i) => (i % 11 === 0 ? ['#d9a441', '#d9a441'] : i < 11 ? ['#101010', '#101010'] : ['#f4f2ec', '#f4f2ec']) });
+  const jugar = partido({ jugadores: jug, balon: crearBalon(escena, 0.3), largo: CANCHA.largo - 4, ancho: CANCHA.ancho - 4, aMundo: (u, v) => [v, -u] });
+  const publico = crearPublico(escena, innerWidth < 900 ? sillas.filter((_, i) => i % 2) : sillas, { noche, lleno: innerWidth < 900 ? 0.95 : 0.8 });
+  const haces = TORRES.map((t) => crearHaz(escena, P(t.x, t.y, t.tipo === 'doble' ? 38.6 : ALTO_TORRE + 1.6), P(t.x * 0.15, t.y * 0.3, 0), noche));
+  let ciudad;
+  { const pos = [], n = 1800; for (let i = 0; i < n; i++) { const a = azar() * 6.283, r = 270 + azar() * azar() * 2300; pos.push(Math.cos(a) * r, 4 + azar() * 14, Math.sin(a) * r); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    ciudad = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffc98a, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, toneMapped: false })); ciudad.userData = { sinFoto: true, sinProfundidad: true }; escena.add(ciudad); }
+  let nocheMeta = 0; const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const vida = [(t, dt) => {
+    if (!quieto || !vida.listo) { jugar(t, dt); jug.listo(); vida.listo = true; }
+    noche.value += (nocheMeta - noche.value) * (1 - Math.exp(-dt * 1.9)); if (Math.abs(nocheMeta - noche.value) < 0.002) noche.value = nocheMeta;
+    publico.u.uT.value = quieto ? 0 : t; publico.u.uLlega.value += (nocheMeta - publico.u.uLlega.value) * (1 - Math.exp(-dt * 1.1)); publico.malla.visible = publico.u.uLlega.value > 0.01;
+    ciudad.material.opacity = noche.value * 0.85; ciudad.visible = noche.value > 0.01; haces.forEach((f) => f());
+  }];
+  controles.minDistance = 6; controles.maxDistance = 420; controles.maxPolarAngle = Math.PI * 0.485;
+  return armar({
+    renderer, escena, camara, controles, lienzo, vistas, espacios, zonas, resaltes, anclas, vida, antesDeRender: (cam) => proy.actualizar(cam),
+    limites: { x0: -75, x1: 55, y0: -80, y1: 80 }, extra: { partido(si) { nocheMeta = si ? 1 : 0; }, get esPartido() { return nocheMeta === 1; } },
+  });
 }

@@ -20,32 +20,16 @@
 </head>
 <body>
 
-<!-- apertura: el escudo dorado gira y brilla, sube "Espacios Inter" y se abre el telón (una vez por visita) -->
+<!-- apertura: la silueta se dibuja, el escudo gira en 3D y se abre como una ventana hacia la página (apertura.js) -->
 <div class="apertura" data-apertura aria-hidden="true">
-  <div class="ap-telon arriba"></div><div class="ap-telon abajo"></div>
+  <canvas></canvas>
   <div class="ap-centro">
-    <div class="ap-escudo"><img src="media/escudo-dorado.png" alt="" width="520" height="496"><i class="ap-brillo"></i></div>
+    <div class="ap-escudo"><div class="ap-giro"><img class="ap-cara" src="media/escudo-dorado.png" alt="" width="520" height="496"><i class="ap-brillo"></i></div></div>
     <p class="ap-titulo"><span>Espacios</span> <span>Inter</span></p>
-    <i class="ap-linea"></i>
-    <p class="ap-sub">Sede · Estadio</p>
   </div>
+  <p class="ap-saltar">Toca para entrar</p>
 </div>
-<script>
-(() => {
-  const ap = document.querySelector('[data-apertura]');
-  let visto = false; try { visto = sessionStorage.getItem('espacios-inter:apertura') === '1'; } catch {}
-  if (visto || matchMedia('(prefers-reduced-motion: reduce)').matches) { ap.remove(); return; }
-  try { sessionStorage.setItem('espacios-inter:apertura', '1'); } catch {}
-  // cada letra del título en su propia caja para que suba sola
-  ap.querySelectorAll('.ap-titulo span').forEach((p, j) => { p.innerHTML = [...p.textContent].map((l, k) => `<b style="--k:${k + j * 9}">${l}</b>`).join(''); });
-  document.documentElement.classList.add('con-apertura');
-  const fin = () => { if (!ap.isConnected) return; ap.classList.add('abre'); document.documentElement.classList.remove('con-apertura'); setTimeout(() => ap.remove(), 900); };
-  const arrancar = () => { ap.classList.add('viva'); setTimeout(fin, 2600); };
-  const img = ap.querySelector('img');
-  if (img.complete) requestAnimationFrame(arrancar); else { img.onload = arrancar; img.onerror = arrancar; setTimeout(() => ap.classList.contains('viva') || arrancar(), 1200); }
-  ap.addEventListener('click', fin); addEventListener('keydown', fin, { once: true });
-})();
-</script>
+<script src="apertura.js"></script>
 
 <header class="cabecera">
   <a class="marca" href="#" data-inicio><img src="media/escudo-dorado.png" alt="Inter de Bogotá" width="36" height="34"><span>Espacios Inter</span></a>
@@ -54,8 +38,31 @@
     <button role="tab" id="tab-estadio" aria-selected="false" aria-controls="escenario" data-seccion="estadio" tabindex="-1"><b>02</b> El Estadio</button>
     <span class="pestanas-barra" aria-hidden="true"></span>
   </div>
+  <div class="cab-acciones">
+  <button class="mimarca-boton" data-mimarca-abrir><span class="mm-muestra" data-mm-muestra aria-hidden="true">+</span> <span class="pb-txt" data-mm-txt>Tu marca</span></button>
   <button class="propuesta-boton" data-propuesta-abrir aria-label="Mi propuesta"><span class="pb-txt">Mi propuesta</span> <b data-propuesta-n>0</b></button>
+  </div>
 </header>
+
+<!-- tu marca: se escribe o se sube una sola vez y viste todos los espacios libres de la sede y el estadio -->
+<aside class="propuesta mimarca" data-mimarca hidden aria-labelledby="mimarca-titulo">
+  <div class="propuesta-cabeza">
+    <div><p class="micro">Pruébala en todo el Inter</p><h3 id="mimarca-titulo" tabindex="-1">Tu marca</h3></div>
+    <button class="cerrar" data-mimarca-cerrar aria-label="Cerrar">✕</button>
+  </div>
+  <p class="propuesta-vacia">Sube tu logo o escribe el nombre y mira cómo se vería en cada espacio libre.</p>
+  <div class="mm-vista" data-mm-vista aria-hidden="true"></div>
+  <label class="campo"><span>Nombre</span><input data-mm-marca type="text" maxlength="40" placeholder="Nombre de la marca" autocomplete="off"></label>
+  <div class="editor-fila">
+    <label class="campo logo"><span data-mm-logo-txt>Subir logo</span><input data-mm-logo type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp"></label>
+    <label class="campo color"><span>Fondo</span><input data-mm-fondo type="color" value="#ffffff"></label>
+    <label class="campo color"><span>Letra</span><input data-mm-texto type="color" value="#111111"></label>
+    <button class="editor-quitar" data-mm-quitar-logo hidden>Quitar logo</button>
+  </div>
+  <div class="mm-colores" data-mm-colores role="group" aria-label="Combinaciones de color"></div>
+  <div class="propuesta-acciones"><button class="boton" data-mm-vestir disabled>Verla en los espacios</button><button class="boton boton-linea" data-mm-borrar hidden>Borrar mi marca</button></div>
+  <p class="propuesta-nota" data-mm-nota>El logo no se envía a ninguna parte: queda solo en este navegador.</p>
+</aside>
 
 <!-- mi propuesta: los espacios que le interesan a la marca, para copiar y mandar al Inter -->
 <aside class="propuesta" data-propuesta hidden aria-labelledby="propuesta-titulo">
@@ -64,12 +71,14 @@
     <button class="cerrar" data-propuesta-cerrar aria-label="Cerrar">✕</button>
   </div>
   <p class="propuesta-vacia" data-propuesta-vacia>Todavía no hay espacios. Recorre la sede y el estadio y toca <b>Me interesa</b> en los que quieras para tu marca.</p>
+  <p class="propuesta-suma" data-propuesta-suma hidden></p>
   <ol class="propuesta-lista" data-propuesta-lista></ol>
   <div class="propuesta-acciones" data-propuesta-acciones hidden>
-    <button class="boton" data-propuesta-copiar>Copiar la lista</button>
+    <a class="boton" data-propuesta-wa target="_blank" rel="noopener">Enviar por WhatsApp</a>
+    <button class="boton boton-linea" data-propuesta-copiar>Copiar la lista</button>
     <button class="boton boton-linea" data-propuesta-vaciar>Vaciar</button>
   </div>
-  <p class="propuesta-nota" data-propuesta-nota>Copia la lista y mándala al área comercial del Inter. Queda guardada en este navegador.</p>
+  <p class="propuesta-nota" data-propuesta-nota>Mándala a tu contacto comercial del Inter. La lista queda guardada en este navegador.</p>
 </aside>
 
 <section class="portada" data-portada aria-label="Portada">
@@ -77,7 +86,7 @@
   <div class="portada-texto">
     <p class="ante">Inter de Bogotá · Patrocinios</p>
     <h1>Tu marca en la casa del Inter</h1>
-    <p class="portada-bajada">Recorre en 3D la sede y el Metropolitano de Techo y mira, espacio por espacio, dónde puede ir tu marca.</p>
+    <p class="portada-bajada">Recorre en 3D la sede y el Metropolitano de Techo, ponle tu logo a cada espacio y escoge los que quieres.</p>
     <div class="portada-acciones">
       <button class="boton" data-entrar="sede">Recorrer la sede <span class="flecha" aria-hidden="true">→</span></button>
       <button class="boton boton-linea" data-entrar="estadio">Recorrer el estadio <span class="flecha" aria-hidden="true">→</span></button>
@@ -91,47 +100,60 @@
 </section>
 
 <main id="explorar">
-  <section class="intro" data-intro>
-    <p class="ante" data-ante></p>
-    <h2 data-titulo></h2>
-    <p class="bajada" data-bajada></p>
-  </section>
-
   <div class="escenario" id="escenario" role="tabpanel" aria-labelledby="tab-sede" data-escenario>
-    <canvas class="lienzo" data-lienzo="sede" aria-label="Maqueta 3D de la sede. Arrastra para girar."></canvas>
-    <canvas class="lienzo" data-lienzo="estadio" aria-label="Estadio Metropolitano de Techo en 3D. Arrastra para girar." hidden></canvas>
-    <div class="cargando" data-cargando><span class="micro">Cargando la maqueta</span><span class="barra"><i></i></span></div>
+    <canvas class="lienzo" data-lienzo="sede" aria-label="Maqueta 3D de la sede. Arrastra para girar, dos dedos o clic derecho para desplazarte."></canvas>
+    <canvas class="lienzo" data-lienzo="estadio" aria-label="Estadio Metropolitano de Techo en 3D. Arrastra para girar, dos dedos o clic derecho para desplazarte." hidden></canvas>
+    <div class="velo" aria-hidden="true"></div>
+    <div class="cargando" data-cargando><div class="c-escudo"><img src="media/escudo-dorado.png" alt=""><i></i></div><span class="micro" data-cargando-txt>Armando la maqueta</span></div>
     <div class="rotulos" data-rotulos></div>
-    <!-- mapa: todos los sectores, siempre a la vista dentro del 3D, para saltar de uno a otro -->
-    <nav class="mapa" data-mapa aria-label="Sectores">
-      <p class="mapa-titulo">Sectores</p>
-      <div class="mapa-lista" data-mapa-1></div>
-    </nav>
-    <button class="volver" data-volver hidden><span class="flecha" aria-hidden="true">←</span> <span data-volver-texto>Volver</span></button>
-    <div class="filtros" data-filtros role="group" aria-label="Mostrar espacios" hidden></div>
-    <!-- tarjeta del lugar: pequeña, para que el lugar se vea; el texto largo queda en "Detalles" -->
-    <div class="tarjeta" data-tarjeta hidden>
-      <p class="micro" data-t-ante></p>
-      <p class="tarjeta-nombre" data-t-nombre></p>
-      <p class="tarjeta-dato" data-t-dato></p>
-      <div class="tarjeta-acciones">
-        <button class="t-boton" data-t-dentro hidden>Ver por dentro</button>
-        <button class="t-boton" data-t-marca hidden>Prueba tu marca</button>
-        <button class="t-boton linea" data-t-quiero hidden>Me interesa</button>
-        <button class="t-boton linea" data-t-cerca hidden>Acercarse</button>
-        <button class="t-boton linea" data-t-detalles hidden>Detalles</button>
-      </div>
-    </div>
-    <p class="pista" data-pista hidden>Arrastra para mirar alrededor</p>
     <div class="interior" data-interior hidden>
       <div class="interior-marco" data-i-marco></div>
-      <div class="interior-zonas" data-i-puntos role="group" aria-label="Partes del lugar"></div>
       <p class="interior-pie" data-i-pie></p>
+      <div class="interior-zonas" data-i-puntos role="group" aria-label="Partes del lugar"></div>
       <p class="vuelta-pista" data-i-vuelta hidden><span aria-hidden="true">←</span> Arrastra para girar alrededor · rueda o pellizca para acercar <span aria-hidden="true">→</span></p>
-      <button class="interior-salir" data-i-salir>Ver maqueta</button>
+      <button class="interior-salir" data-i-salir><span aria-hidden="true">←</span> Volver a la maqueta</button>
     </div>
-    <button class="paso paso-ant" data-paso="-1" hidden aria-label="Instalación anterior"><span class="flecha" aria-hidden="true">←</span><span class="paso-nombre"></span></button>
-    <button class="paso paso-sig" data-paso="1" hidden aria-label="Instalación siguiente"><span class="paso-nombre"></span><span class="flecha" aria-hidden="true">→</span></button>
+
+    <!-- dónde estoy y qué puedo hacer aquí -->
+    <section class="lugar" data-lugar aria-live="polite">
+      <nav class="migas" data-migas aria-label="Ruta"></nav>
+      <h2 data-titulo></h2>
+      <p class="lugar-dato" data-bajada></p>
+      <p class="lugar-estado" data-estado hidden></p>
+      <div class="lugar-acciones">
+        <button class="accion oro" data-t-quiero hidden>Me interesa</button>
+        <button class="accion" data-t-marca hidden>Poner una marca</button>
+        <button class="accion" data-t-dentro hidden>Ver por dentro</button>
+        <button class="accion linea" data-t-detalles hidden>Detalles</button>
+      </div>
+    </section>
+
+    <!-- cómo lo veo -->
+    <div class="modos" data-modos>
+      <button class="modo" data-vestir aria-pressed="false"><i aria-hidden="true"></i><span>Con mi marca</span></button>
+      <button class="modo" data-partido aria-pressed="false" hidden><i aria-hidden="true"></i><span>Noche de partido</span></button>
+      <button class="modo" data-tv hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3"/></svg><span>Cámara de TV</span></button>
+    </div>
+    <div class="herramientas" role="group" aria-label="Mover la vista">
+      <button data-zoom="1" aria-label="Acercar" title="Acercar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button data-zoom="-1" aria-label="Alejar" title="Alejar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button data-girar aria-label="Dar la vuelta" title="Dar la vuelta" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 12a8 4 0 1 1-4-3.5M16 4.5v4h-4"/></svg></button>
+      <button data-recentrar aria-label="Volver al encuadre" title="Volver al encuadre"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button data-foto aria-label="Guardar foto de esta vista" title="Guardar foto de esta vista"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    </div>
+    <div class="minimapa" data-minimapa aria-hidden="true"></div>
+
+    <!-- por dónde sigo: todos los sectores siempre a la vista y, arriba, lo que hay dentro del actual -->
+    <nav class="dock" data-dock aria-label="Sectores">
+      <div class="dock-sub" data-dock-sub></div>
+      <div class="dock-base">
+        <button class="paso" data-paso="-1" hidden><span aria-hidden="true">←</span></button>
+        <div class="dock-sectores" data-dock-sectores></div>
+        <button class="paso" data-paso="1" hidden><span aria-hidden="true">→</span></button>
+      </div>
+    </nav>
+    <p class="pista" data-pista hidden></p>
+    <p class="aviso" data-aviso role="status" hidden></p>
     <div class="etiqueta" data-etiqueta hidden>
       <p class="micro" data-e-ante></p>
       <p class="etiqueta-nombre" data-e-nombre></p>
@@ -145,15 +167,8 @@
         </div>
         <button class="cerrar" data-cerrar aria-label="Cerrar">✕</button>
       </div>
-      <figure class="galeria" data-galeria hidden>
-        <div class="galeria-vacia disponible"><span class="micro" data-g-vacia-titulo>Espacio disponible</span><span data-g-vacia-texto></span></div>
-      </figure>
-      <p class="ficha-texto" data-f-texto></p>
-      <p class="micro ficha-sub">Para marcas</p>
-      <ul class="marcas" data-f-marcas></ul>
-      <dl class="datos" data-f-datos></dl>
       <section class="editor" data-editor hidden aria-label="Patrocinador del espacio">
-        <div class="editor-cabeza"><p class="micro">Prueba tu marca aquí</p><span class="editor-estado" data-ed-estado>Disponible</span></div>
+        <div class="editor-cabeza"><p class="micro">Pon una marca aquí</p><span class="editor-estado" data-ed-estado>Disponible</span></div>
         <div class="editor-recientes" data-ed-recientes></div>
         <label class="campo"><span>Marca</span><input data-ed-marca type="text" maxlength="40" placeholder="Nombre de la marca" autocomplete="off"></label>
         <div class="editor-fila">
@@ -169,12 +184,18 @@
         </div>
         <p class="editor-nota" data-ed-nota>Se ve al instante en la maqueta y queda guardado en este navegador.</p>
       </section>
+      <p class="ficha-texto" data-f-texto></p>
+      <p class="micro ficha-sub">Para marcas</p>
+      <ul class="marcas" data-f-marcas></ul>
+      <dl class="datos" data-f-datos></dl>
     </aside>
   </div>
 
-  <div class="resumen" data-resumen></div>
-  <nav class="lista" data-lista aria-label="Espacios"></nav>
-  <p class="nota" data-nota></p>
+  <section class="inventario" id="inventario" aria-labelledby="inv-titulo">
+    <div class="inv-cabeza"><h2 id="inv-titulo" data-inv-titulo></h2><p data-inv-resumen></p></div>
+    <div class="inv-grupos" data-inventario></div>
+    <p class="nota" data-nota></p>
+  </section>
 </main>
 
 <noscript><p class="sin-js">Esta página necesita JavaScript para mostrar las maquetas 3D.</p></noscript>

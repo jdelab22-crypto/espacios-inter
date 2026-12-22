@@ -19,7 +19,7 @@ export const PROYECTORES = [
   { foto: 'occidental-sur.jpg',        pos: [24, -40, 54], mira: [-60, -42, 6], fov: 40 },
 ];
 
-export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES, base = new URL('../media/estadio-3d/', import.meta.url), borde = 0.025, fondo = true, desvanecer = false, grado = null, sinFoto = null }) {
+export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES, base = new URL('../media/estadio-3d/', import.meta.url), borde = 0.025, fondo = true, desvanecer = false, grado = null, sinFoto = null, noche = { value: 0 } }) {
   // grado: corrección de color final (balance de blancos, saturación, contraste, brillo) sobre fotos y maqueta
   // fondo: el primer proyector (la foto cenital) cubre lo que no ven los otros dos.
   // sinFoto: rectángulo [x0, y0, x1, y1] (coordenadas locales) donde no se pinta foto: algo que ya no existe
@@ -32,6 +32,7 @@ export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES
     uPos0: { value: new THREE.Vector3() }, uPos1: { value: new THREE.Vector3() },
     uW0: { value: 0 }, uW1: { value: 0 }, uFuerza: { value: 1 }, uSillasProy: { value: 1 }, uResaltada: { value: -1 },
     uBalance: { value: new THREE.Vector3(...(grado?.balance || [1, 1, 1])) }, uGrado: { value: new THREE.Vector3(grado?.saturacion ?? 1, grado?.contraste ?? 1, grado?.brillo ?? 1) }, uVerde: { value: grado?.verde ?? 0 },
+    uNoche: noche, // 0 a 1: la escena (con sus fotos) pasa a partido de noche: la cancha iluminada y el resto en penumbra
     uSinFoto: { value: new THREE.Vector4(...(sinFoto || [1e9, 1e9, -1e9, -1e9])) },
   };
   const negra = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); negra.needsUpdate = true;
@@ -108,7 +109,7 @@ export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES
             #endif
             uniform sampler2D uFoto0, uFoto1, uDist0, uDist1, uFotoB, uDistB;
             uniform mat4 uVP0, uVP1, uVPB; uniform vec3 uPos0, uPos1, uPosB;
-            uniform float uW0, uW1, uFuerza, uSillasProy, uResaltada; uniform vec3 uBalance, uGrado; uniform float uVerde; uniform vec4 uSinFoto;
+            uniform float uW0, uW1, uFuerza, uSillasProy, uResaltada; uniform vec3 uBalance, uGrado; uniform float uVerde, uNoche; uniform vec4 uSinFoto;
             float cubre(mat4 vp, vec3 pos, sampler2D dist, out vec2 uv) {
               uv = vec2(0.0);
               vec4 c = vp * vec4(vMundo, 1.0);
@@ -139,16 +140,27 @@ export function crearProyeccion({ renderer, escena, P, proyectores = PROYECTORES
                 a *= uSillasProy;
                 if (abs(vInst - uResaltada) < 0.5) a = 0.0;
                 #endif
-                gl_FragColor.rgb = mix(gl_FragColor.rgb, f, a);
+                gl_FragColor.rgb = mix(gl_FragColor.rgb, f * uBalance, a); // el balance es de las fotos, no de la maqueta
               }
+              #ifdef SILLAS
+              else gl_FragColor.rgb *= vec3(0.6, 0.55, 0.62); // las que tapa el techo en todas las fotos: en sombra
+              #endif
             }
             {
-              vec3 c = gl_FragColor.rgb * uBalance;
+              vec3 c = gl_FragColor.rgb;
               float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
               c = mix(vec3(l), c, uGrado.x);
               c += clamp((c.g - max(c.r, c.b)) * 6.0, 0.0, 1.0) * uVerde * vec3(-0.04, 0.06, -0.02); // pasto más vivo
               c = (c - 0.5) * uGrado.y + 0.5;
-              gl_FragColor.rgb = clamp(c * uGrado.z, 0.0, 1.0);
+              c = clamp(c * uGrado.z, 0.0, 1.0);
+              if (uNoche > 0.0) {
+                vec2 fuera = max(abs(vMundo.xz) - vec2(43.0, 60.0), 0.0); // metros por fuera de la cancha
+                float foco = exp(-length(fuera) / 17.0) * exp(-max(0.0, vMundo.y - 9.0) / 9.0);
+                float gris = dot(c, vec3(0.299, 0.587, 0.114));
+                vec3 oscuro = mix(vec3(gris), c, 0.55) * vec3(0.10, 0.125, 0.2), claro = pow(c, vec3(0.88)) * vec3(0.98, 1.06, 1.1);
+                c = mix(c, mix(oscuro, claro, clamp(foco, 0.0, 1.0)), uNoche);
+              }
+              gl_FragColor.rgb = clamp(c, 0.0, 1.0);
             }`);
       };
       m.needsUpdate = true;
