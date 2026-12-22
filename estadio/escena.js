@@ -48,7 +48,16 @@ export async function crear(lienzo) {
   u.turbidity.value = 3; u.rayleigh.value = 2.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
   const dirSol = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 24), THREE.MathUtils.degToRad(-115));
   u.sunPosition.value.copy(dirSol);
-  escena.add(cielo);
+  // el cielo que se ve es un domo con degradado claro (el Sky de three se pone casi negro hacia arriba, y en el
+  // celular de pie, con más ángulo vertical, se veía una franja negra); el Sky solo da la luz del entorno
+  const domo = new THREE.Mesh(new THREE.SphereGeometry(40000, 32, 16), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
+    uniforms: { horizonte: { value: new THREE.Color('#d3dde6') }, cenit: { value: new THREE.Color('#8fb1d2') } },
+    vertexShader: 'varying vec3 vD; void main() { vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 horizonte; uniform vec3 cenit; varying vec3 vD; void main() { float t = clamp(vD.y * 1.6, 0.0, 1.0); gl_FragColor = vec4(mix(horizonte, cenit, pow(t, 0.7)), 1.0); }',
+  }));
+  domo.userData.sinFoto = true; domo.userData.sinProfundidad = true; domo.renderOrder = -10;
+  escena.add(domo); escena.background = new THREE.Color('#ff00ff'); // PRUEBA
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   {
@@ -715,7 +724,7 @@ export async function crear(lienzo) {
   const vistas = Object.fromEntries(Object.entries(CAMARAS).map(([k, c]) => [k, V(c.pos, c.mira, c.fov)]));
   Object.assign(vistas, {
     tv: V([-46, 0, 30], [40, 0, 1], 44),
-    completo: V([-110, -40, 170], [0, 0, 0], 44), // el estadio entero desde arriba (Todo), llenando la pantalla
+    completo: V([-92, -34, 140], [-4, 0, 0], 44), // el estadio entero desde arriba (Todo), llenando la pantalla
     'fondo-norte': V([-36, 28, 10], [-4, 57.3, 0.6], 56),
     'fondo-sur': V([-12, -14, 34], [0, -54, 0], 54),
     cancha: V([-75, -70, 70], [5, 5, 0], 40),

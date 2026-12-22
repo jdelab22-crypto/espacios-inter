@@ -7,7 +7,8 @@
 <meta name="robots" content="noindex">
 <meta name="claude:search" content="Recorrido 3D para marcas de una sede deportiva de fútbol y un estadio, con portada en video de dron. La cámara vuela entre edificios, canchas y tribunas, y se marcan en dorado los espacios publicitarios disponibles: vallas de 6 por 6 metros en las mallas, valla LED, vallas fijas, tapetes y dummies. Estilo negro, blanco y dorado; parecido a un mapa comercial de inventario o una visita virtual.">
 <meta name="description" content="Recorre en 3D la sede del Inter de Bogotá y el Metropolitano de Techo y mira dónde puede ir tu marca: vallas, LED, tapetes, dummies, zona VIP y más.">
-<link rel="icon" href="media/escudo-beige.png">
+<link rel="icon" href="media/escudo-dorado.png">
+<link rel="preload" href="media/escudo-dorado.png" as="image">
 <link rel="preload" href="fuentes/OwnersXXNarrow-Bold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="espacios.css">
 <script type="importmap">
@@ -19,8 +20,35 @@
 </head>
 <body>
 
+<!-- apertura: el escudo dorado gira y brilla, sube "Espacios Inter" y se abre el telón (una vez por visita) -->
+<div class="apertura" data-apertura aria-hidden="true">
+  <div class="ap-telon arriba"></div><div class="ap-telon abajo"></div>
+  <div class="ap-centro">
+    <div class="ap-escudo"><img src="media/escudo-dorado.png" alt="" width="520" height="496"><i class="ap-brillo"></i></div>
+    <p class="ap-titulo"><span>Espacios</span> <span>Inter</span></p>
+    <i class="ap-linea"></i>
+    <p class="ap-sub">Sede · Estadio</p>
+  </div>
+</div>
+<script>
+(() => {
+  const ap = document.querySelector('[data-apertura]');
+  let visto = false; try { visto = sessionStorage.getItem('espacios-inter:apertura') === '1'; } catch {}
+  if (visto || matchMedia('(prefers-reduced-motion: reduce)').matches) { ap.remove(); return; }
+  try { sessionStorage.setItem('espacios-inter:apertura', '1'); } catch {}
+  // cada letra del título en su propia caja para que suba sola
+  ap.querySelectorAll('.ap-titulo span').forEach((p, j) => { p.innerHTML = [...p.textContent].map((l, k) => `<b style="--k:${k + j * 9}">${l}</b>`).join(''); });
+  document.documentElement.classList.add('con-apertura');
+  const fin = () => { if (!ap.isConnected) return; ap.classList.add('abre'); document.documentElement.classList.remove('con-apertura'); setTimeout(() => ap.remove(), 900); };
+  const arrancar = () => { ap.classList.add('viva'); setTimeout(fin, 2600); };
+  const img = ap.querySelector('img');
+  if (img.complete) requestAnimationFrame(arrancar); else { img.onload = arrancar; img.onerror = arrancar; setTimeout(() => ap.classList.contains('viva') || arrancar(), 1200); }
+  ap.addEventListener('click', fin); addEventListener('keydown', fin, { once: true });
+})();
+</script>
+
 <header class="cabecera">
-  <a class="marca" href="#" data-inicio><img src="media/escudo-beige.png" alt="Inter de Bogotá" width="34" height="34"><span>Espacios Inter</span></a>
+  <a class="marca" href="#" data-inicio><img src="media/escudo-dorado.png" alt="Inter de Bogotá" width="36" height="34"><span>Espacios Inter</span></a>
   <div class="pestanas" role="tablist" aria-label="Lugar">
     <button role="tab" id="tab-sede" aria-selected="true" aria-controls="escenario" data-seccion="sede"><b>01</b> La Sede</button>
     <button role="tab" id="tab-estadio" aria-selected="false" aria-controls="escenario" data-seccion="estadio" tabindex="-1"><b>02</b> El Estadio</button>

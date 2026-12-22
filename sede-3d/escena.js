@@ -269,13 +269,13 @@ export async function crear(lienzo) {
   const CAMS = {
     // general, cenital y canchas: hay que rehacer sus imágenes con las canchas al frente (null = sin imagen, maqueta)
     // vistas orientadas como el plano de Julián: el administrativo a la izquierda y las canchas hacia la derecha
-    cenital: [[83, -188, 340], [84, -188, 0], 40, null],
-    general: [[-110, -190, 280], [80, -190, 0], 42, null],
+    cenital: [[83, -188, 270], [84, -188, 0], 40, null],
+    general: [[-46, -190, 210], [72, -190, 0], 42, null],
     // administrativo y gradería: al llegar se ven sus fotos reales de dron (datos.js), así que aquí van sin imagen IA
     administrativa: [[-14, -58, 18], [20, -6, 5], 44, null],
     gimnasio: [[60, -58, 18], [80, 2, 5], 42, 'gimnasio.jpg'],
     graderia: [[118, -58, 14], [150, 0, 4], 42, null],
-    canchas: [[-90, -226, 190], [85, -226, 0], 42, null],
+    canchas: [[-36, -226, 150], [78, -226, 0], 42, null],
     // cada cancha se mira desde adentro hacia su malla (cancha.jpg era de la distribución vieja: hay que rehacerla)
     ...Object.fromEntries(SEDE.canchas.map((c) => ['cancha-' + c.n, [[c.cx + 2, c.cy + 3, 12], [c.mx, c.cy, 4.5], 42, null]])),
   };

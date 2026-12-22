@@ -402,3 +402,34 @@ main > * { width: var(--ancho); margin-inline: auto; }
 @media (min-width: 901px) { .paso-ant { left: 246px; } .escenario.con-ficha .paso-ant, .escenario.adentro .paso-ant { left: 0; } }
 /* en el celular el menú de sectores ya lleva a "todo" y a la parte de arriba: sin botón de volver, que chocaba con los filtros */
 @media (max-width: 900px) { .volver { display: none; } .mapa { top: 56px; } }
+
+/* ---------- apertura: escudo que gira y brilla, título letra por letra y telón que se abre */
+.con-apertura, .con-apertura body { overflow: hidden; }
+.apertura { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; cursor: pointer; }
+.ap-telon { position: absolute; left: 0; right: 0; height: 50.5%; background: var(--negro); transition: transform 900ms cubic-bezier(.76, 0, .24, 1); }
+.ap-telon.arriba { top: 0; } .ap-telon.abajo { bottom: 0; }
+.apertura.abre .ap-telon.arriba { transform: translate3d(0, -100%, 0); }
+.apertura.abre .ap-telon.abajo { transform: translate3d(0, 100%, 0); }
+.ap-centro { position: relative; display: grid; justify-items: center; gap: 18px; transition: opacity 420ms var(--out), transform 900ms cubic-bezier(.76, 0, .24, 1); }
+.apertura.abre .ap-centro { opacity: 0; transform: scale(.9); }
+.ap-escudo { position: relative; width: clamp(120px, 16vw, 190px); aspect-ratio: 520 / 496; perspective: 900px; }
+.ap-escudo img { width: 100%; height: 100%; display: block; opacity: 0; transform: rotateY(-100deg) scale(.7); filter: drop-shadow(0 0 0 rgba(233, 206, 169, 0)); }
+.apertura.viva .ap-escudo img { animation: ap-escudo 1300ms cubic-bezier(.2, .9, .25, 1.15) 120ms forwards, ap-halo 2200ms ease-out 900ms forwards; }
+@keyframes ap-escudo { 0% { opacity: 0; transform: rotateY(-100deg) scale(.7); } 45% { opacity: 1; } 100% { opacity: 1; transform: rotateY(0) scale(1); } }
+@keyframes ap-halo { 0% { filter: drop-shadow(0 0 0 rgba(233, 206, 169, 0)); } 35% { filter: drop-shadow(0 0 26px rgba(233, 206, 169, .45)); } 100% { filter: drop-shadow(0 0 10px rgba(233, 206, 169, .15)); } }
+/* brillo: una franja de luz que cruza solo por dentro del escudo (máscara con la misma imagen) */
+.ap-brillo { position: absolute; inset: 0; -webkit-mask: url(media/escudo-dorado.png) center / contain no-repeat; mask: url(media/escudo-dorado.png) center / contain no-repeat; background: linear-gradient(105deg, transparent 35%, rgba(255, 250, 238, .95) 50%, transparent 65%) no-repeat; background-size: 250% 100%; background-position: 130% 0; opacity: 0; }
+.apertura.viva .ap-brillo { animation: ap-brillo 1100ms cubic-bezier(.4, 0, .2, 1) 1250ms forwards; }
+@keyframes ap-brillo { 0% { opacity: 1; background-position: 130% 0; } 100% { opacity: 1; background-position: -30% 0; } }
+.ap-titulo { font: 700 clamp(2.25rem, 5vw, 3.75rem)/.9 var(--display); text-transform: uppercase; letter-spacing: .02em; color: var(--blanco); display: flex; gap: .28em; }
+.ap-titulo span { display: flex; overflow: hidden; padding-bottom: .04em; }
+.ap-titulo b { font-weight: inherit; display: inline-block; transform: translate3d(0, 110%, 0); }
+.ap-titulo span + span b { color: var(--dorado); }
+.apertura.viva .ap-titulo b { animation: ap-letra 700ms cubic-bezier(.2, 0, 0, 1) forwards; animation-delay: calc(700ms + var(--k) * 38ms); }
+@keyframes ap-letra { to { transform: none; } }
+.ap-linea { width: clamp(120px, 14vw, 180px); height: 1px; background: var(--dorado); transform: scaleX(0); }
+.apertura.viva .ap-linea { animation: ap-linea 900ms cubic-bezier(.2, 0, 0, 1) 1200ms forwards; }
+@keyframes ap-linea { to { transform: scaleX(1); } }
+.ap-sub { font-size: .6875rem; letter-spacing: .32em; text-transform: uppercase; color: var(--meta); opacity: 0; transform: translate3d(0, 8px, 0); }
+.apertura.viva .ap-sub { animation: ap-sub 600ms var(--out) 1500ms forwards; }
+@keyframes ap-sub { to { opacity: 1; transform: none; } }

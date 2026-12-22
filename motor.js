@@ -160,11 +160,19 @@ export function armar({ renderer, escena, camara, controles, lienzo, vistas, esp
   const rayo = new THREE.Raycaster(), ptr = new THREE.Vector2();
   let sombras = 3, activo = false, encendido = null, marcados = null, cuadro = null, corrido = 0, corridoMeta = 0;
   const porId = new Map([...espacios, ...zonas].map((m) => [m.userData.id, m]));
+  // las vistas se pensaron para pantallas anchas: en una pantalla más angosta (celular de pie) se abre el ángulo
+  // para que quepa lo mismo a lo ancho (p. ej. las 10 vallas de la Oriental), en vez de recortar los lados
+  const ANCHO_REF = 1.5;
+  const fovPara = (f) => {
+    const a = camara.aspect || ANCHO_REF; if (a >= ANCHO_REF) return f;
+    const r = Math.PI / 180; return Math.min(82, 2 * Math.atan(Math.tan((f * r) / 2) * ANCHO_REF / a) / r);
+  };
   function ajustar() {
     const w = lienzo.clientWidth, h = lienzo.clientHeight; if (!w || !h) return;
     renderer.setSize(w, h, false); camara.aspect = w / h; camara.updateProjectionMatrix();
   }
-  new ResizeObserver(ajustar).observe(lienzo); ajustar();
+  const tam = new THREE.Vector2();
+  new ResizeObserver(ajustar).observe(lienzo); ajustar(); renderer.getSize(tam);
   function pintarEspacios() {
     for (const m of espacios) {
       const id = m.userData.id, visible = !marcados || marcados.has(id) || marcados.has(m.userData.tipo);
@@ -186,6 +194,8 @@ export function armar({ renderer, escena, camara, controles, lienzo, vistas, esp
     resaltes.paso();
     antesDeRender?.(camara);
     if (sombras > 0) { renderer.shadowMap.needsUpdate = true; sombras--; } // la escena no se mueve: sombra solo al arrancar
+    // si el lienzo cambió de tamaño sin avisar (p. ej. en el celular al aparecer la ficha), se reajusta antes de dibujar
+    if (lienzo.clientWidth !== tam.x || lienzo.clientHeight !== tam.y) { ajustar(); renderer.getSize(tam); }
     renderer.render(escena, camara);
     cuadro?.(camara);
   });
@@ -196,7 +206,7 @@ export function armar({ renderer, escena, camara, controles, lienzo, vistas, esp
     ir(id, op = {}) {
       const v = vistas[id]; if (!v) return Promise.resolve();
       const pos = op.cerca ? v.pos.clone().lerp(v.mira, op.cerca) : v.pos;
-      return vuelo.volar(pos, v.mira, v.fov, op);
+      return vuelo.volar(pos, v.mira, fovPara(v.fov), op);
     },
     activar(si) { activo = si; if (si) ajustar(); },
     correr(f) { corridoMeta = f; },
