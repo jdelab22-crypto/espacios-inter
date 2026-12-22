@@ -69,17 +69,16 @@
     <p class="bajada" data-bajada></p>
   </section>
 
-  <!-- mapa: todas las partes de la sección, siempre a la vista, para saltar de una a otra -->
-  <nav class="mapa" data-mapa aria-label="Partes">
-    <div class="mapa-fila" data-mapa-1></div>
-    <div class="mapa-fila mapa-sub" data-mapa-2 hidden></div>
-  </nav>
-
   <div class="escenario" id="escenario" role="tabpanel" aria-labelledby="tab-sede" data-escenario>
     <canvas class="lienzo" data-lienzo="sede" aria-label="Maqueta 3D de la sede. Arrastra para girar."></canvas>
     <canvas class="lienzo" data-lienzo="estadio" aria-label="Estadio Metropolitano de Techo en 3D. Arrastra para girar." hidden></canvas>
     <div class="cargando" data-cargando><span class="micro">Cargando la maqueta</span><span class="barra"><i></i></span></div>
-    <div class="rotulos" data-rotulos aria-hidden="true"></div>
+    <div class="rotulos" data-rotulos></div>
+    <!-- mapa: todos los sectores, siempre a la vista dentro del 3D, para saltar de uno a otro -->
+    <nav class="mapa" data-mapa aria-label="Sectores">
+      <p class="mapa-titulo">Sectores</p>
+      <div class="mapa-lista" data-mapa-1></div>
+    </nav>
     <button class="volver" data-volver hidden><span class="flecha" aria-hidden="true">←</span> <span data-volver-texto>Volver</span></button>
     <div class="filtros" data-filtros role="group" aria-label="Mostrar espacios" hidden></div>
     <!-- tarjeta del lugar: pequeña, para que el lugar se vea; el texto largo queda en "Detalles" -->

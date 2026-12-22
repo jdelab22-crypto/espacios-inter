@@ -69,18 +69,27 @@ main > * { width: var(--ancho); margin-inline: auto; }
 
 /* escenario 16:9 con la maqueta 3D */
 /* grande: todo el ancho, y de alto lo que deja la cabecera y el título del lugar */
-.mapa { display: grid; gap: 0; margin-bottom: 10px; }
-.mapa-fila { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
-.mapa-fila::-webkit-scrollbar { display: none; }
-.mapa button { flex: none; padding: 10px 14px; font-size: .6875rem; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; color: var(--meta); background: #111; transition: color var(--t-hover) var(--out), background-color var(--t-hover) var(--out); }
-@media (hover: hover) { .mapa button:hover { color: var(--blanco); background: #1c1c1c; } }
-.mapa button[aria-current] { color: var(--dorado); background: #1a1712; box-shadow: inset 0 -2px 0 var(--dorado); }
+.mapa { position: absolute; z-index: 6; top: 68px; left: 16px; width: 230px; max-height: calc(100% - 270px); overflow-y: auto; scrollbar-width: none; background: rgba(0, 0, 0, .82); padding: 12px 0 8px; transition: opacity var(--t-estado) var(--out); }
+.mapa::-webkit-scrollbar { display: none; }
+.mapa-titulo { padding: 0 14px 8px; font-size: .625rem; letter-spacing: .16em; text-transform: uppercase; color: var(--meta); }
+.mapa-lista { display: grid; }
+.mapa button { text-align: left; padding: 8px 14px; font-size: .6875rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; color: #cfcfcf; transition: color var(--t-hover) var(--out), background-color var(--t-hover) var(--out); }
+.mapa button.sub { padding: 6px 14px 6px 28px; font-size: .625rem; color: #9a9a9a; position: relative; }
+.mapa button.sub::before { content: ''; position: absolute; left: 16px; top: 50%; width: 6px; height: 1px; background: currentColor; }
+@media (hover: hover) { .mapa button:hover { color: var(--blanco); background: rgba(255, 255, 255, .08); } }
+.mapa button[aria-current] { color: var(--dorado); box-shadow: inset 2px 0 0 var(--dorado); }
 .mapa button[aria-current="page"] { background: var(--dorado); color: var(--tinta); box-shadow: none; }
-.mapa-sub { margin-top: 2px; align-items: stretch; }
-.mapa-sub button { padding: 8px 12px; font-size: .625rem; background: #0b0b0b; }
-.mapa-rotulo { flex: none; display: flex; align-items: center; padding: 0 12px 0 2px; font-size: .625rem; letter-spacing: .14em; text-transform: uppercase; color: var(--meta); }
-.mapa-rotulo::after { content: '→'; margin-left: 8px; }
-.escenario { position: relative; z-index: 2; height: clamp(420px, calc(100svh - 250px), 62vw); overflow: hidden; background: #0b0b0b; isolation: isolate; touch-action: none; }
+.escenario.con-ficha .mapa, .escenario.adentro .mapa, .escenario.cargando-escena .mapa { opacity: 0; pointer-events: none; }
+@media (max-width: 900px) {
+  /* en el celular: una tira que se desliza de lado, arriba del 3D */
+  .mapa { top: 60px; left: 0; right: 0; width: auto; max-height: none; overflow: visible; padding: 0; background: none; }
+  .mapa-titulo { display: none; }
+  .mapa-lista { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 0 12px; }
+  .mapa-lista::-webkit-scrollbar { display: none; }
+  .mapa button, .mapa button.sub { flex: none; padding: 9px 12px; background: rgba(0, 0, 0, .82); font-size: .625rem; }
+  .mapa button.sub { padding-left: 22px; } .mapa button.sub::before { left: 10px; }
+}
+.escenario { position: relative; z-index: 2; height: clamp(480px, calc(100svh - 190px), 62vw); overflow: hidden; background: #0b0b0b; isolation: isolate; touch-action: none; }
 .lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
 .lienzo:active { cursor: grabbing; }
 .escenario.encima .lienzo { cursor: pointer; }
@@ -92,11 +101,13 @@ main > * { width: var(--ancho); margin-inline: auto; }
 @keyframes cargar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
 /* rótulos fijos de cada zona (número o nombre corto) */
-.rotulos { position: absolute; inset: 0; z-index: 2; pointer-events: none; transition: opacity var(--t-estado) var(--out); }
+.rotulos { position: absolute; inset: 0; z-index: 3; pointer-events: none; transition: opacity var(--t-estado) var(--out); }
 .escenario.volando .rotulos, .escenario.con-ficha .rotulos { opacity: 0; }
-.rotulo { position: absolute; left: 0; top: 0; background: var(--negro); color: var(--blanco); font: 700 .9375rem/1 var(--display); text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px 5px; white-space: nowrap; transition: background-color var(--t-hover) var(--out), color var(--t-hover) var(--out), opacity var(--t-estado) var(--out); will-change: transform; }
+.rotulo { pointer-events: auto; cursor: pointer; position: absolute; left: 0; top: 0; background: var(--negro); color: var(--blanco); font: 700 .9375rem/1 var(--display); text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px 5px; white-space: nowrap; transition: background-color var(--t-hover) var(--out), color var(--t-hover) var(--out), opacity var(--t-estado) var(--out); will-change: transform; }
 .rotulo.fuera { opacity: 0; }
 .rotulo.activo { background: var(--dorado); color: var(--tinta); }
+@media (hover: hover) { .rotulo:hover { background: var(--dorado); color: var(--tinta); } }
+.escenario.volando .rotulo, .escenario.con-ficha .rotulo, .escenario.adentro .rotulo { pointer-events: none; }
 .rotulo.numero { min-width: 30px; text-align: center; font-size: 1.25rem; padding: 6px 8px 4px; }
 .rotulos.oculto { opacity: 0; }
 
@@ -387,3 +398,7 @@ main > * { width: var(--ancho); margin-inline: auto; }
   .interior.vuelta .lamina { width: 100cqw; height: calc(100cqw * 9 / 16); }
 }
 @media (max-width: 900px) { .vuelta-pista { right: 50%; translate: 50% 0; bottom: auto; top: 58%; font-size: .5625rem; padding: 6px 10px; } }
+/* el menú de sectores ocupa la izquierda del 3D: la flecha de "anterior" va justo a su lado */
+@media (min-width: 901px) { .paso-ant { left: 246px; } .escenario.con-ficha .paso-ant, .escenario.adentro .paso-ant { left: 0; } }
+/* en el celular el menú de sectores ya lleva a "todo" y a la parte de arriba: sin botón de volver, que chocaba con los filtros */
+@media (max-width: 900px) { .volver { display: none; } .mapa { top: 56px; } }

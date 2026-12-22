@@ -46,7 +46,11 @@ function armarRotulos() {
   const ids = (n.hijos || []).filter((id) => !S().nodos[id]?.publicidad || S().nodos[id]?.hijos);
   rotulosDe = ids.map((id) => ({ id, p: ancla(id) })).filter((r) => r.p);
   rotulos.replaceChildren(...rotulosDe.map((r) => {
-    const el = document.createElement('span'); el.className = 'rotulo'; el.dataset.id = r.id; el.textContent = S().nodos[r.id].nombre; r.el = el; return el;
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'rotulo'; el.dataset.id = r.id; el.textContent = S().nodos[r.id].nombre; r.el = el;
+    el.addEventListener('click', (e) => { e.stopPropagation(); irA(r.id); });
+    el.addEventListener('pointerdown', (e) => e.stopPropagation()); // que no empiece a girar la cámara
+    el.addEventListener('pointerenter', () => encender(r.id)); el.addEventListener('pointerleave', () => encender(null));
+    return el;
   }));
 }
 function pintarRotulos() {
@@ -87,12 +91,15 @@ function pintarMapa() {
     b.addEventListener('pointerenter', () => id !== 'general' && encender(id)); b.addEventListener('pointerleave', () => encender(null));
     return b;
   };
-  $('[data-mapa-1]').replaceChildren(boton('general', estado.seccion === 'sede' ? 'Toda la sede' : 'Todo el estadio'), ...g.hijos.map((id) => boton(id, S().nodos[id].nombre)));
-  // segunda fila: lo que hay dentro de la parte actual (si tiene)
-  const sub = arriba && S().nodos[arriba].hijos, f2 = $('[data-mapa-2]');
-  f2.hidden = !sub;
-  if (sub) f2.replaceChildren(Object.assign(document.createElement('span'), { className: 'mapa-rotulo', textContent: S().nodos[arriba].nombre }), ...sub.map((id) => boton(id, S().nodos[id].nombre)));
-  $('[data-mapa-1] [aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  // todos los sectores; debajo del sector actual, lo que hay dentro de él
+  const items = [boton('general', estado.seccion === 'sede' ? 'Toda la sede' : 'Todo el estadio')];
+  for (const id of g.hijos) {
+    items.push(boton(id, S().nodos[id].nombre));
+    if (id === arriba) for (const h of S().nodos[id].hijos || []) { const b = boton(h, S().nodos[h].nombre); b.classList.add('sub'); items.push(b); }
+  }
+  const caja = $('[data-mapa-1]'); caja.replaceChildren(...items);
+  const actual = caja.querySelector('[aria-current="page"]') || caja.querySelector('[aria-current]');
+  if (actual) caja.scrollTo({ left: actual.offsetLeft - 16, behavior: reduce ? 'auto' : 'smooth' });
 }
 function pintarLista() {
   const n = N();

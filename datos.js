@@ -126,20 +126,38 @@ for (const n of [1, 2, 3, 4]) {
 const estadio = {
   general: {
     nombre: 'El Estadio', ante: '02 — Metropolitano de Techo', titulo: 'La casa del Inter en partido', vista: 'completo',
-    texto: 'Valla LED de 90 m frente a la cámara de TV, vallas en la Oriental y detrás de los dos arcos, tapetes junto a los arcos y dummies en las esquinas. Escoge una tribuna o un espacio.',
+    texto: 'LED de 90 m frente a la cámara de TV y LED detrás de los dos arcos, vallas en la Oriental y en los fondos, tapetes junto a los arcos y dummies en las esquinas. Escoge una tribuna o un espacio.',
     hijos: ['publicidad', 'occidental-norte', 'occidental-sur', 'oriental', 'norte', 'pantalla'],
   },
   publicidad: {
     nombre: 'Publicidad en cancha', ante: 'LED, vallas, tapetes y dummies', padre: 'general', vista: 'completo',
-    texto: 'Todo lo que sale en la transmisión: la valla LED del costado oriental, las vallas de la Oriental y de los fondos, los tapetes junto a los arcos y los dummies de las esquinas orientales.',
-    hijos: ['led', 'vallas-oriental', 'fondo-norte', 'fondo-sur', 'tapetes', 'dummies'],
+    texto: 'Todo lo que sale en la transmisión: la LED del costado oriental y la de cada fondo, las vallas de la Oriental y de los fondos, los tapetes junto a los arcos y los dummies de las esquinas orientales.',
+    hijos: ['led', 'led-norte', 'led-sur', 'vallas-oriental', 'fondo-norte', 'fondo-sur', 'tapetes', 'dummies'],
   },
   led: {
-    nombre: 'Valla LED', ante: '90 m · costado oriental', padre: 'publicidad', publicidad: 'led', vista: 'tv',
+    nombre: 'LED oriental', ante: '90 m · costado oriental', padre: 'publicidad', publicidad: 'led', vista: 'tv',
     ficha: {
       texto: 'Línea de LED a lo largo de la banda oriental, justo lo que muestra la cámara principal de TV desde la Occidental. Se vende por minutos o por rotación durante el partido.',
       marcas: ['Pauta por minutos o rotación', 'Momentos patrocinados: gol, cambio, minuto 90', 'Visible en TV, streaming y fotos de prensa'],
       datos: [['Largo', '90 m'], ['Ubicación', 'Banda oriental'], ['Estado', 'Por confirmar con el estadio']],
+    },
+  },
+  'led-norte': {
+    nombre: 'LED fondo norte', ante: '60 m · detrás del arco norte', padre: 'publicidad', publicidad: 'led',
+    ficha: {
+      vacia: 'Espacio disponible',
+      texto: 'Línea de LED detrás del arco norte, por detrás de las vallas fijas: sale en cada jugada de ataque y en cada gol a ese arco.',
+      marcas: ['Pauta por minutos o rotación', 'Mensaje en el gol', 'Se puede tomar con el fondo norte completo'],
+      datos: [['Largo', '60 m (por confirmar)'], ['Ubicación', 'Detrás del arco norte'], ['Estado', 'Disponible']],
+    },
+  },
+  'led-sur': {
+    nombre: 'LED fondo sur', ante: '60 m · detrás del arco sur', padre: 'publicidad', publicidad: 'led',
+    ficha: {
+      vacia: 'Espacio disponible',
+      texto: 'Línea de LED detrás del arco sur, por detrás de las vallas fijas y delante del muro verde.',
+      marcas: ['Pauta por minutos o rotación', 'Mensaje en el gol', 'Se puede tomar con el fondo sur completo'],
+      datos: [['Largo', '60 m (por confirmar)'], ['Ubicación', 'Detrás del arco sur'], ['Estado', 'Disponible']],
     },
   },
   'vallas-oriental': {
@@ -295,7 +313,7 @@ export const SECCIONES = {
     nombre: 'El Estadio', escena: './estadio/escena.js', nodos: estadio,
     filtros: [['todo', 'Todo'], ['led', 'LED'], ['valla', 'Vallas'], ['tapete', 'Tapetes'], ['dummy', 'Dummies']],
     irFiltro: { todo: 'publicidad', led: 'led', valla: 'fondo-norte', tapete: 'tapetes', dummy: 'dummies' },
-    resumen: [['90 m', 'de valla LED'], ['26', 'vallas'], ['4 + 2', 'tapetes y dummies']],
+    resumen: [['3', 'líneas de LED'], ['26', 'vallas'], ['4 + 2', 'tapetes y dummies']],
     nota: 'Estadio modelado en 3D desde el satélite y vestido con imágenes generadas con IA (también comidas y accesos). Ubicación y medidas de vallas, LED, tapetes y dummies: referencia comercial, por confirmar con el estadio.',
   },
 };

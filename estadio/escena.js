@@ -665,6 +665,10 @@ export async function crear(lienzo) {
   const espacios = [], zonas = [], resaltes = crearResaltes();
   const led = crearEspacio({ id: 'led', centro: P(38.4, 0, 0.62), normal: new THREE.Vector3(-1, 0, 0), ancho: 90, alto: 1.1, numero: 'VALLA LED', medida: '90 m', tipo: 'led' });
   espacios.push(led);
+  // LED detrás de cada arco, por detrás de las vallas fijas y un poco más alta, para que se vean las dos
+  for (const [lado, y, nz] of [['norte', 59.6, 1], ['sur', -59.6, -1]]) {
+    espacios.push(crearEspacio({ id: `led-${lado}`, centro: P(0, y, 1.75), normal: new THREE.Vector3(0, 0, nz), ancho: 60, alto: 1, numero: `LED ${lado.toUpperCase()}`, medida: '60 m', tipo: 'led' }));
+  }
   const VALLA_OR = (k) => 41.4 - (k - 1) * 9.2; // 10 vallas en la malla de la Oriental, de norte a sur
   for (let k = 1; k <= 10; k++) {
     espacios.push(crearEspacio({ id: `valla-or-${k}`, centro: P(42.55, VALLA_OR(k), 2.2), normal: new THREE.Vector3(-1, 0, 0), ancho: 8.4, alto: 1.2, numero: `OR${k}`, medida: '8 × 1,2 m', tipo: 'valla' }));
@@ -719,6 +723,7 @@ export async function crear(lienzo) {
   });
   for (let k = 1; k <= 8; k++) for (const [l, s] of [['n', 1], ['s', -1]]) vistas[`valla-${l}-${k}`] = V([VALLA_X(k) - 4, s * 40, 5], [VALLA_X(k), s * 57.3, 0.6], 36);
   vistas.led = vistas.tv;
+  vistas['led-norte'] = V([-30, 22, 14], [0, 59.6, 1.5], 50); vistas['led-sur'] = V([-30, -22, 14], [0, -59.6, 1.5], 50);
   vistas['vallas-oriental'] = V([-8, 0, 12], [43, 0, 3], 54);
   for (let k = 1; k <= 10; k++) vistas[`valla-or-${k}`] = V([10, VALLA_OR(k) * 0.8, 9], [42.5, VALLA_OR(k), 2], 40);
   vistas['tapete-1'] = V([-34, 40, 14], [-15, 55, 0], 40); vistas['tapete-2'] = V([-6, 40, 14], [15, 55, 0], 40);
