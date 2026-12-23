@@ -261,9 +261,9 @@ function pintarInventario() {
   $('[data-inv-resumen]').replaceChildren(nuevo('b', { textContent: `${libres.length} libres` }), ` de ${hojas.length}. En dorado los que puedes tomar.`);
   $('[data-inventario]').replaceChildren(...grupos.map(([id, ids]) => {
     const n = S().nodos[id], lb = ids.filter((x) => !PAT.de(estado.seccion, x));
-    const cab = nuevo('button', { type: 'button' }, id === 'publicidad' ? 'Vallas LED' : n.nombre, nuevo('small', { textContent: `${id === 'publicidad' ? 'Oriental y detrás de los arcos' : n.ante} · ${plural(lb.length, 'libre', 'libres')}` })); cab.addEventListener('click', () => volverAlMapa(id));
+    const cab = nuevo('button', { type: 'button' }, id === 'publicidad' ? 'Vallas LED' : n.enLista || n.nombre, nuevo('small', { textContent: `${id === 'publicidad' ? 'Oriental y detrás de los arcos' : n.enLista ? '6 × 2,5 m' : n.ante} · ${plural(lb.length, 'libre', 'libres')}` })); cab.addEventListener('click', () => volverAlMapa(id));
     const cas = nuevo('div', { className: 'inv-casillas' }, ...ids.map((x) => { const h = S().nodos[x], p = PAT.de(estado.seccion, x), b = nuevo('button', { type: 'button', textContent: h.nombre.replace(/^(Valla|Tapete|Dummy) /, ''), title: `${h.nombre} · ${p?.marca || 'Libre'}` }); b.setAttribute('aria-label', `${h.nombre}, ${p ? 'con ' + (p.marca || 'marca') : 'libre'}`); b.classList.toggle('ocupado', !!p); b.classList.toggle('quiero', elegido(estado.seccion, x)); b.addEventListener('click', () => volverAlMapa(x)); return b; }));
-    const todas = nuevo('button', { type: 'button', className: 'inv-todas', textContent: lb.length && lb.every((x) => elegido(estado.seccion, x)) ? 'Pedidas ✓' : 'Me interesan', disabled: !lb.length }); todas.addEventListener('click', () => pedirGrupo(lb)); todas.setAttribute('aria-label', `Me interesan los libres de ${n.nombre}`);
+    const todas = nuevo('button', { type: 'button', className: 'inv-todas', textContent: lb.length && lb.every((x) => elegido(estado.seccion, x)) ? 'Pedidas ✓' : 'Me interesan', disabled: !lb.length }); todas.addEventListener('click', () => pedirGrupo(lb)); todas.setAttribute('aria-label', `Me interesan los libres de ${n.enLista || n.nombre}`);
     return nuevo('div', { className: 'inv-grupo' }, cab, cas, todas);
   }));
 }
@@ -535,7 +535,7 @@ function abrirFicha(n) {
   fichaDe = { tipo: 'nodo', id: estado.nodo };
   if (hoja) {
     const hermanos = padre ? (padre.hijos || []).filter((x) => S().nodos[x]?.publicidad && !S().nodos[x]?.hijos) : [];
-    abrirEditor({ id: estado.nodo, grupo: hermanos.length > 1 ? { ids: hermanos, texto: `Aplicar a ${hermanos.length === 2 ? 'los' : 'las'} ${hermanos.length} de ${padre.nombre}` } : null });
+    abrirEditor({ id: estado.nodo, grupo: hermanos.length > 1 ? { ids: hermanos, texto: `Aplicar a ${hermanos.length === 2 ? 'los' : 'las'} ${hermanos.length} de ${padre.enLista ? 'esta malla' : padre.nombre}` } : null });
   } else cerrarEditor();
   mostrarFicha();
 }
@@ -569,10 +569,14 @@ const editor = $('[data-editor]'), ed = {
   estado: $('[data-ed-estado]'), recientes: $('[data-ed-recientes]'), nota: $('[data-ed-nota]'), quiero: $('[data-ed-quiero]'),
 };
 let edDe = null, edLogo = null, edPausa = 0;
+const NOTA_ED = 'Se ve al instante en la maqueta y queda guardado en este navegador.', NOTA_LONA = 'En la sede las lonas son blancas con el logo en negro: el tuyo se convierte solo. Queda guardado en este navegador.';
 function abrirEditor({ id, grupo }) {
   edDe = { id, grupo };
   const p = PAT.de(estado.seccion, id);
   ed.marca.value = p?.marca || ''; ed.fondo.value = p?.fondo || '#ffffff'; ed.texto.value = p?.texto || '#111111'; edLogo = p?.logo || null;
+  // en la sede todas las lonas van en blanco con el logo en negro: no hay colores que escoger
+  const lona = estado.seccion === 'sede' && !!S().nodos[id]; for (const c of [ed.fondo, ed.texto]) c.closest('.campo').hidden = lona;
+  ed.nota.textContent = lona ? NOTA_LONA : NOTA_ED;
   ed.grupo.hidden = !grupo; if (grupo) ed.grupo.textContent = grupo.texto;
   pintarEditor(); marcarQuiero(ed.quiero, estado.seccion, id); editor.hidden = false;
 }
@@ -598,7 +602,7 @@ function aplicar(ids = edDe?.id) {
   if (!edDe) return;
   const p = formulario();
   const ok = PAT.poner(estado.seccion, ids, p.marca || p.logo ? p : null);
-  ed.nota.textContent = ok ? 'Se ve al instante en la maqueta y queda guardado en este navegador.' : 'No se pudo guardar: el navegador no tiene espacio. Prueba con un logo más liviano.';
+  ed.nota.textContent = ok ? (ed.fondo.closest('.campo').hidden ? NOTA_LONA : NOTA_ED) : 'No se pudo guardar: el navegador no tiene espacio. Prueba con un logo más liviano.';
 }
 ed.marca.addEventListener('input', () => { clearTimeout(edPausa); edPausa = setTimeout(() => aplicar(), 160); });
 ed.fondo.addEventListener('input', () => aplicar());
@@ -627,6 +631,7 @@ PAT.alCambiar((seccion, ids) => {
 // ---------- mi propuesta: los espacios que le interesan a la marca (se guarda en el navegador)
 const propuesta = $('[data-propuesta]'), CLAVE_P = 'espacios-inter:propuesta:v1';
 let elegidos = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_P)) || []; } catch { return []; } })();
+elegidos = elegidos.map((e) => (e.seccion === 'sede' ? { ...e, id: PAT.idNuevo(e.id) } : e));
 // los que ya no existen (el estadio cambió de vallas y dummies) se sacan
 elegidos = elegidos.filter((e) => SECCIONES[e.seccion] && (SECCIONES[e.seccion].nodos[e.id] || (e.id.startsWith('sup:') && describir(e.seccion, e.id).detalle)));
 const clave = (sec, id) => `${sec}:${id}`;
@@ -634,7 +639,7 @@ const elegido = (sec, id) => elegidos.some((e) => clave(e.seccion, e.id) === cla
 function describir(sec, id) {
   // espacios del árbol o superficies de un interior ("sup:imagen:superficie")
   const nodos = SECCIONES[sec].nodos;
-  if (nodos[id]) { const n = nodos[id], padre = nodos[n.padre]; return { nombre: n.nombre, detalle: `${padre && n.padre !== 'general' && !n.ante.includes(padre.nombre) ? padre.nombre + ' · ' : ''}${n.ante}` }; }
+  if (nodos[id]) { const n = nodos[id], padre = nodos[n.padre]; return { nombre: n.nombre, detalle: `${padre && n.padre !== 'general' && !n.ante.toLowerCase().includes(padre.nombre.toLowerCase()) ? padre.nombre + ' · ' : ''}${n.ante}` }; }
   const [, im, sid] = id.split(':');
   for (const [nid, n] of Object.entries(nodos)) for (const i of n.interior || []) if (i.nombre === im) {
     const sup = i.superficies.find((x) => x.id === sid); if (sup) return { nombre: sup.nombre, detalle: `${n.nombre} · ${sup.medida}`, nodo: nid };

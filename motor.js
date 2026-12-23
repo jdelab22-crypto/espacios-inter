@@ -82,7 +82,8 @@ export function encajar({ pos, mira, puntos, aire = 1.06 }, fov, w, h, mg, minim
 const DORADO = '#E9CEA9';
 const FUENTE = (f, peso = 700) => `${peso} ${f}px ${peso === 700 ? 'Owners, ' : ''}"Hanken Grotesk", sans-serif`;
 // espacio libre: negro con marco dorado y la invitación ("TU MARCA AQUÍ"); el número y la medida van chiquitos
-export function texturaEspacio({ numero = '', medida = '', tipo = 'valla', ancho = 512, alto = 512, proporcion = 0 }) {
+export function texturaEspacio({ numero = '', medida = '', tipo = 'valla', ancho = 512, alto = 512, proporcion = 0, lona = false }) {
+  if (lona) return lonaLibre({ numero, medida, ancho, alto });
   const largo = proporcion > 8; if (largo) ancho = Math.min(4096, ancho * 4);
   const kx = proporcion ? (ancho / proporcion) / alto : 1; // la textura puede ir aplastada: así las letras salen derechas
   const c = document.createElement('canvas'); c.width = ancho; c.height = alto;
@@ -110,8 +111,36 @@ export function texturaEspacio({ numero = '', medida = '', tipo = 'valla', ancho
   return t;
 }
 
+// ---------- lonas de la sede: siempre fondo blanco y logo en negro, como las de las mallas de verdad
+const BLANCO = '#ffffff', TINTA = '#232323';
+function lonaLibre({ numero, medida, ancho: W, alto: H }) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = BLANCO; g.fillRect(0, 0, W, H);
+  const b = H * 0.03, m = H * 0.07; g.strokeStyle = '#c79f63'; g.lineWidth = b; g.setLineDash([H * 0.12, H * 0.07]); g.strokeRect(m, m, W - 2 * m, H - 2 * m);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = TINTA; g.font = FUENTE(H * 0.42); g.font = FUENTE(H * 0.42 * Math.min(1, W * 0.8 / g.measureText('TU MARCA AQUÍ').width)); g.fillText('TU MARCA AQUÍ', W / 2, H * 0.44);
+  g.fillStyle = '#7a6a50'; g.font = FUENTE(H * 0.12, 600); g.fillText(`${numero} · ${medida}`, W / 2, H * 0.76);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+// un logo a color pasa a una sola tinta: se quita el fondo (el color de las esquinas) y lo casi blanco de adentro
+function enTinta(logo) {
+  const k = Math.min(1, 900 / Math.max(logo.width, logo.height)), w = Math.max(1, Math.round(logo.width * k)), h = Math.max(1, Math.round(logo.height * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(logo, 0, 0, w, h);
+  let im; try { im = g.getImageData(0, 0, w, h); } catch { return logo; }
+  const d = im.data, luz = (i) => (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11), esq = [0, (w - 1) * 4, (h - 1) * w * 4, (h * w - 1) * 4], opaco = esq.every((i) => d[i + 3] > 240), f = [d[0], d[1], d[2]];
+  let claros = 0, vistos = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { vistos++; if (luz(i) > 215) claros++; }
+  const calar = !opaco && claros < vistos * 0.85; // un logo todo blanco se pinta entero; si no, lo blanco queda blanco
+  for (let i = 0; i < d.length; i += 4) {
+    let a = d[i + 3];
+    if (opaco) a = Math.min(255, Math.max(0, Math.hypot(d[i] - f[0], d[i + 1] - f[1], d[i + 2] - f[2]) - 24) * 2.6);
+    else if (calar) a *= Math.min(1, Math.max(0, (240 - luz(i)) / 45));
+    d[i] = d[i + 1] = d[i + 2] = 35; d[i + 3] = a;
+  }
+  g.putImageData(im, 0, 0); return c;
+}
+
 // panel con marca: fondo de color + logo (contenido) o el nombre en grande
-export function texturaMarca({ marca = '', fondo = '#ffffff', texto = '#111111', logo = null, lleno = false, proporcion = 0, ancho = 1024, alto = 512 }) {
+export function texturaMarca({ marca = '', fondo = '#ffffff', texto = '#111111', logo = null, lleno = false, proporcion = 0, ancho = 1024, alto = 512, lona = false }) {
+  if (lona) { fondo = BLANCO; texto = TINTA; if (logo && !lleno) logo = enTinta(logo); }
   // las vallas muy largas (LED, oriental) se dibujan más anchas para que el arte repetido no salga borroso
   if (proporcion > 8) ancho = Math.min(4096, ancho * 4);
   const c = document.createElement('canvas'); c.width = ancho; c.height = alto;
@@ -156,10 +185,11 @@ export const cargarImagen = (src) => new Promise((ok) => { if (!src) return ok(n
 // pie llevan atrás su caja (se ven como una valla de verdad, no como una calcomanía flotando) y todos, un marco
 // dorado que aparece al señalarlos o escogerlos.
 const matCaja = new THREE.MeshBasicMaterial({ color: 0x15130f, toneMapped: false });
-export function crearEspacio({ id, centro, normal, ancho, alto, numero, medida, tipo, inclinado = 0 }) {
+export function crearEspacio({ id, centro, normal, ancho, alto, numero, medida, tipo, inclinado = 0, lona = false }) {
   const proporcion = ancho / alto;
   const tam = { ancho: proporcion >= 1 ? 1024 : Math.round(1024 * proporcion), alto: proporcion >= 1 ? Math.max(128, Math.round(1024 / proporcion)) : 1024 };
-  const rotulo = { numero, medida, tipo, proporcion, ...tam };
+  if (lona) { tam.ancho = innerWidth < 900 ? 512 : 768; tam.alto = Math.round(tam.ancho / proporcion); } // son muchas: textura más liviana
+  const rotulo = { numero, medida, tipo, proporcion, lona, ...tam };
   const mat = new THREE.MeshBasicMaterial({ map: texturaEspacio(rotulo), transparent: true, side: THREE.DoubleSide, toneMapped: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), mat);
   m.position.copy(centro);
@@ -167,7 +197,7 @@ export function crearEspacio({ id, centro, normal, ancho, alto, numero, medida, 
   if (inclinado) m.rotateX(-inclinado);
   m.renderOrder = 5;
   const nada = { sinProfundidad: true, sinFoto: true };
-  if (tipo === 'valla' || tipo === 'led') {
+  if (!lona && (tipo === 'valla' || tipo === 'led')) {
     const caja = new THREE.Mesh(new THREE.BoxGeometry(ancho + 0.14, alto + 0.14, 0.12), matCaja);
     caja.position.z = -0.075; caja.userData = nada; m.add(caja);
   }
@@ -362,7 +392,7 @@ export function armar({ renderer, escena, camara, controles, lienzo, vistas, esp
       const r = m.userData.rotulo, pedido = (m.userData.pedido = (m.userData.pedido || 0) + 1);
       const logo = pat ? await cargarImagen(pat.logo) : null;
       if (pedido !== m.userData.pedido) return; // llegó otro cambio mientras cargaba el logo
-      const tex = pat ? texturaMarca({ ...pat, logo, proporcion: r.proporcion, ancho: r.ancho, alto: r.alto }) : texturaEspacio(r);
+      const tex = pat ? texturaMarca({ ...pat, logo, proporcion: r.proporcion, ancho: r.ancho, alto: r.alto, lona: r.lona }) : texturaEspacio(r);
       m.userData.marca = pat ? pat.marca || 'Asignado' : null;
       giros.get(m)?.tex?.dispose(); giros.delete(m); m.scale.x = 1;
       if (op.gira && !reduce && activo) giros.set(m, { t0: performance.now() + (op.espera || 0), tex });

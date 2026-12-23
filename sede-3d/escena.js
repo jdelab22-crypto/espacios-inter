@@ -1,8 +1,9 @@
 // Maqueta 3D de la sede del Inter (three.js). Distribución según los videos de dron de julio:
 // una sola línea de construcción —administrativo (escudo, toldo verde) → gimnasio (nave blanca con ventanal alto)
-// → gradería "INTER BOGOTÁ"— y AL FRENTE de los edificios (hacia donde miran las fachadas) las 4 canchas, paralelas
+// → gradería "INTER BOGOTÁ"— y AL FRENTE de los edificios (hacia donde miran las fachadas) las 5 canchas, paralelas
 // a los edificios y en fila hacia el frente (cada una más lejos), la primera frente al administrativo. Cada cancha
-// tiene en el extremo del lado de la gradería (oriente, detrás del arco) su malla alta con 6 vallas de 6 × 6 m.
+// tiene malla alta detrás de los DOS arcos. En cada malla cuelgan 11 lonas de 6 × 2,5 m, blancas con el logo en negro
+// (fotos de diciembre): 8 para marcas (4 a cada lado) y al centro las 3 del club: INTER BOGOTÁ, escudo, INTER BOGOTÁ.
 // Visto como el plano de Julián: el administrativo a la izquierda y las canchas a la derecha, verticales.
 // Medidas APROXIMADAS: ajustar SEDE cuando haya plano.
 // Coordenadas: x = oriente, y = norte, metros (P(x, y, altura)).
@@ -16,19 +17,24 @@ export const SEDE = {
   admin: { x0: 0, x1: 40, y0: -14, y1: 8, alto: 8.5 },
   gimnasio: { x0: 40, x1: 108, y0: -6, y1: 12, alto: 9.5 },
   graderia: { x0: 108, x1: 178, y0: -3, y1: 9, alto: 7 },
-  // 4 canchas al frente de los edificios, paralelas a ellos (largo oriente-occidente) y en fila hacia el frente:
-  // la 1 frente al administrativo y cada una más lejos; cada una con su malla alta en el extremo del lado de la
-  // gradería (mx, oriente), detrás del arco, donde van sus 6 vallas mirando a la cancha
-  canchas: [1, 2, 3, 4].map((n, i) => ({ n, cx: 52, cy: -99 - i * 82, largo: 105, ancho: 68, mx: 52 + 105 / 2 + 5 })),
-  malla: { alto: 9 },
-  valla: { lado: 6, separacion: 1.2, base: 1.6, porCancha: 6 },
+  // 5 canchas al frente de los edificios, paralelas a ellos (largo oriente-occidente) y en fila hacia el frente:
+  // la 1 frente al administrativo y cada una más lejos
+  canchas: [1, 2, 3, 4, 5].map((n, i) => ({ n, cx: 52, cy: -99 - i * 82, largo: 105, ancho: 68 })),
+  // las dos mallas de cada cancha, detrás de los arcos: g = lado de la gradería (oriente), a = lado del administrativo
+  lados: { a: -1, g: 1 },
+  malla: { alto: 7.2, fondo: 5, tramos: 11, tramo: 6.2 }, // un tramo entre poste y poste = una lona
+  valla: { ancho: 6, alto: 2.5, arriba: 7.05, club: { 4: 'inter', 5: 'escudo', 6: 'inter' } },
 };
 
-export function vallasDe(n) {
-  const c = SEDE.canchas[n - 1], { lado, separacion, porCancha } = SEDE.valla;
-  const total = porCancha * lado + (porCancha - 1) * separacion;
-  return Array.from({ length: porCancha }, (_, k) => ({ id: `valla-${n}-${k + 1}`, cancha: n, k: k + 1, x: c.mx, y: c.cy + total / 2 - lado / 2 - k * (lado + separacion) }));
+// los 11 tramos de una malla, de izquierda a derecha mirando la malla desde la cancha: k = número de valla o null si es del club
+export function tramosDe(n, lado) {
+  const c = SEDE.canchas[n - 1], s = SEDE.lados[lado], { fondo, tramos, tramo } = SEDE.malla; let k = 0;
+  return Array.from({ length: tramos }, (_, i) => {
+    const club = SEDE.valla.club[i]; if (!club) k++;
+    return { cancha: n, lado, s, i, club, k: club ? null : k, id: club ? null : `valla-${n}-${lado}-${k}`, x: c.cx + s * (c.largo / 2 + fondo), y: c.cy + s * ((tramos - 1) / 2 - i) * tramo };
+  });
 }
+export const vallasDe = (n, lado) => tramosDe(n, lado).filter((t) => t.id);
 
 export async function crear(lienzo) {
   const renderer = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, powerPreference: 'high-performance' });
@@ -39,7 +45,7 @@ export async function crear(lienzo) {
   const escena = new THREE.Scene();
   const camara = new THREE.PerspectiveCamera(40, 16 / 9, 1, 7000);
   const controles = new OrbitControls(camara, lienzo);
-  Object.assign(controles, { maxPolarAngle: Math.PI * 0.48, minDistance: 7, maxDistance: 620 });
+  Object.assign(controles, { maxPolarAngle: Math.PI * 0.48, minDistance: 7, maxDistance: 740 });
 
   // ---------- cielo de la sabana: azul con nubes grandes, sol de tarde desde el suroccidente (da en las fachadas)
   const dirSol = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 40), THREE.MathUtils.degToRad(-38));
@@ -58,16 +64,16 @@ export async function crear(lienzo) {
         gl_FragColor = vec4(mix(c, cn, nube * 0.9), 1.0);
       }`,
   }));
-  domo.position.copy(P(90, -180, 0)); domo.renderOrder = -10; escena.add(domo);
+  domo.position.copy(P(90, -220, 0)); domo.renderOrder = -10; escena.add(domo);
   { // la luz del entorno sale del mismo cielo, con el suelo verde abajo
     const pm = new THREE.PMREMGenerator(renderer), e = new THREE.Scene(); e.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), domo.material));
     const piso = new THREE.Mesh(new THREE.CircleGeometry(49, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5d7a3c })); piso.position.y = -3; e.add(piso);
     escena.environment = pm.fromScene(e, 0.02).texture; escena.environmentIntensity = 0.62;
   }
   const sol = new THREE.DirectionalLight(0xfff0d6, 3.3);
-  sol.target.position.copy(P(80, -185, 0)); sol.position.copy(dirSol).multiplyScalar(480).add(sol.target.position);
+  sol.target.position.copy(P(75, -228, 0)); sol.position.copy(dirSol).multiplyScalar(480).add(sol.target.position);
   sol.castShadow = true; sol.shadow.mapSize.set(4096, 4096);
-  Object.assign(sol.shadow.camera, { left: -270, right: 270, top: 250, bottom: -250, near: 20, far: 1100 });
+  Object.assign(sol.shadow.camera, { left: -300, right: 300, top: 270, bottom: -270, near: 20, far: 1150 });
   sol.shadow.bias = -0.0004; sol.shadow.normalBias = 0.08;
   escena.add(sol, sol.target, new THREE.HemisphereLight(0xdfeaff, 0x5a6b42, 0.45));
   escena.fog = new THREE.Fog(0xd3dee6, 520, 3600);
@@ -117,7 +123,7 @@ export async function crear(lienzo) {
   }; mat.customProgramCacheKey = () => 'manchas' + fuerza; return mat; };
   pasto.repeat.set(700, 700);
   const suelo = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), conManchas(new THREE.MeshStandardMaterial({ map: pasto, roughness: 1 }), 1));
-  suelo.rotation.x = -Math.PI / 2; suelo.position.copy(P(90, -180, 0)); suelo.receiveShadow = true; escena.add(suelo);
+  suelo.rotation.x = -Math.PI / 2; suelo.position.copy(P(90, -220, 0)); suelo.receiveShadow = true; escena.add(suelo);
 
   caja(-120, -8, -52, -44, 0, 0.07, M.asfalto); caja(-40, -8, -64, -34, 0, 0.075, M.asfalto);           // vía y parqueadero
   for (let k = 0; k < 9; k++) caja(-38 + k * 3.4, -37.9 + k * 3.4, -64, -58.5, 0.07, 0.09, M.arco);
@@ -150,16 +156,16 @@ export async function crear(lienzo) {
     for (const s of [-1, 1]) arco(c.cx + s * (c.largo / 2 - 0.8), c.cy, s);
   }
 
-  // ---------- mallas: la alta detrás del arco oriental de cada cancha (de ahí cuelgan las vallas) y la baja alrededor
-  const C0 = SEDE.canchas[0], C3 = SEDE.canchas[3];
-  const BORDE = { x0: C0.cx - C0.largo / 2 - 8, x1: C0.mx + 7, y0: C3.cy - C3.ancho / 2 - 8, y1: C0.cy + C0.ancho / 2 + 8 };
+  // ---------- mallas: las altas detrás de los dos arcos de cada cancha (de ahí cuelgan las lonas) y la baja alrededor
+  const C0 = SEDE.canchas[0], CU = SEDE.canchas.at(-1), MX = C0.largo / 2 + SEDE.malla.fondo;
+  const BORDE = { x0: C0.cx - MX - 2.4, x1: C0.cx + MX + 7, y0: CU.cy - CU.ancho / 2 - 8, y1: C0.cy + C0.ancho / 2 + 8 };
   const tMalla = tex(64, 64, (g) => { g.strokeStyle = 'rgba(20,26,23,.8)'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 64); g.moveTo(64, 0); g.lineTo(0, 64); g.stroke(); }, true);
   const mMalla = new THREE.MeshBasicMaterial({ map: tMalla, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
   const red = (ax, ay, bx, by, alto) => { const L = Math.hypot(bx - ax, by - ay), g = new THREE.PlaneGeometry(L, alto), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * L * 1.4, uv.getY(i) * alto * 1.4); const r = new THREE.Mesh(g, mMalla); r.position.copy(P((ax + bx) / 2, (ay + by) / 2, alto / 2)); r.rotation.y = Math.atan2(by - ay, bx - ax); r.renderOrder = 2; escena.add(r); };
-  for (const c of SEDE.canchas) {
-    const x = c.mx, y0 = c.cy - c.ancho / 2 - 4, y1 = c.cy + c.ancho / 2 + 4, { alto } = SEDE.malla; red(x + 0.3, y0, x + 0.3, y1, alto);
-    const pasoP = (y1 - y0) / 10; for (let k = 0; k <= 10; k++) { const y = y0 + k * pasoP; tubo(P(x + 0.35, y, 0), P(x + 0.35, y, alto + 0.5), 0.13, M.acero); if (k % 2 === 0) tubo(P(x + 0.35, y, alto * 0.72), P(x + 3.4, y, 0), 0.07, M.acero); }
-    for (const h of [1.5, 7.7, alto]) tubo(P(x + 0.35, y0, h), P(x + 0.35, y1, h), 0.08, M.acero);
+  for (const c of SEDE.canchas) for (const s of Object.values(SEDE.lados)) {
+    const { alto, tramos, tramo } = SEDE.malla, x = c.cx + s * (MX + 0.2), y0 = c.cy - tramos * tramo / 2, y1 = c.cy + tramos * tramo / 2; red(x, y0, x, y1, alto);
+    for (let k = 0; k <= tramos; k++) { const y = y0 + k * tramo; tubo(P(x, y, 0), P(x, y, alto + 0.1), 0.09, M.acero); if (k % 2 === 1) tubo(P(x, y, alto * 0.6), P(x + s * 1.9, y, 0), 0.05, M.acero); }
+    for (const h of [1.2, SEDE.valla.arriba - SEDE.valla.alto - 0.05, alto]) tubo(P(x, y0, h), P(x, y1, h), 0.05, M.acero);
   }
   { const { x0, x1, y0, y1 } = BORDE; for (const [a, b, c, d] of [[x0, y0, x1, y0], [x0, y0, x0, y1], [x0, y1, x1, y1], [x1, y0, x1, y1]]) { red(a, b, c, d, 3.4); const L = Math.hypot(c - a, d - b), n = Math.round(L / 8); for (let i = 0; i <= n; i++) { const x = a + (c - a) * i / n, y = b + (d - b) * i / n; tubo(P(x, y, 0), P(x, y, 3.6), 0.06, M.acero, 5); } tubo(P(a, b, 3.4), P(c, d, 3.4), 0.04, M.acero, 5); } }
 
@@ -250,12 +256,12 @@ export async function crear(lienzo) {
     for (let k = 0; k < 14; k++) pino(-12 - azar() * 12, -28 + azar() * 40, 11 + azar() * 9);
     // hileras: detrás de los edificios, borde occidental, cierre del sur y del oriente
     for (let x = -30; x < 200; x += 8 + azar() * 5) arbol(x, 32 + azar() * 7, 2.6 + azar() * 1.8);
-    for (let y = -70; y > -400; y -= 9 + azar() * 6) arbol(-32 - azar() * 14, y, 2.6 + azar() * 2);
+    for (let y = -70; y > -485; y -= 9 + azar() * 6) arbol(-32 - azar() * 14, y, 2.6 + azar() * 2);
     for (let x = -20; x < 190; x += 7 + azar() * 4) { arbol(x, BORDE.y0 - 14 - azar() * 6, 2.8 + azar() * 1.8); if (azar() < 0.5) pino(x + 3, BORDE.y0 - 28 - azar() * 10, 12 + azar() * 8); }
-    for (let y = -46; y > -400; y -= 8 + azar() * 6) arbol(BORDE.x1 + 14 + azar() * 10, y, 2.8 + azar() * 1.8);
+    for (let y = -46; y > -485; y -= 8 + azar() * 6) arbol(BORDE.x1 + 14 + azar() * 10, y, 2.8 + azar() * 1.8);
     seto(BORDE.x0 - 3, BORDE.y0 - 4, BORDE.x1 + 3, BORDE.y0 - 4, 2); seto(BORDE.x1 + 5, BORDE.y0, BORDE.x1 + 5, BORDE.y1, 2);
     // campo alrededor: potreros con cercas vivas (hileras) y grupos sueltos
-    for (let k = 0; k < 30; k++) { const v = azar() < 0.5, a = -700 + azar() * 1600, b = -1000 + azar() * 1700, L = 120 + azar() * 260; for (let t = 0; t < L; t += 9 + azar() * 6) { const x = v ? a : a + t, y = v ? b + t : b; if (x > -60 && x < 215 && y > -425 && y < 70) continue; arbol(x + azar() * 3, y + azar() * 3, 2.6 + azar() * 2.4); } }
+    for (let k = 0; k < 30; k++) { const v = azar() < 0.5, a = -700 + azar() * 1600, b = -1000 + azar() * 1700, L = 120 + azar() * 260; for (let t = 0; t < L; t += 9 + azar() * 6) { const x = v ? a : a + t, y = v ? b + t : b; if (x > -60 && x < 215 && y > -510 && y < 70) continue; arbol(x + azar() * 3, y + azar() * 3, 2.6 + azar() * 2.4); } }
     const m3 = new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }), tronco = new THREE.CylinderGeometry(0.5, 0.8, 1, 6); tronco.translate(0, 0.5, 0);
     poner(copaGeo, m3, copas); poner(tronco, mate(0xffffff, 1), troncos); poner(new THREE.ConeGeometry(1, 1, 8), mate(0xffffff, 1, { flatShading: true }), pinos); poner(copaGeo, m3, matas);
   }
@@ -268,25 +274,36 @@ export async function crear(lienzo) {
     for (let i = 0; i < 70; i++) { const a = azar() * 6.28, r = 560 + azar() * 1100; mm.compose(new THREE.Vector3(90 + Math.cos(a) * r, 0, 180 + Math.sin(a) * r), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), azar()), new THREE.Vector3(18 + azar() * 40, 5 + azar() * 6, 14 + azar() * 20)); m.setMatrixAt(i, mm); m.setColorAt(i, new THREE.Color(['#e6e3da', '#cfcbc0', '#b98d74', '#dcd9d2'][(azar() * 4) | 0])); } escena.add(m);
   }
 
-  // ---------- espacios: 6 vallas de 6 × 6 m por cancha, colgadas en su malla (detrás del arco oriental), mirando a la cancha
-  const espacios = [], zonas = [], resaltes = crearResaltes(), { lado, base } = SEDE.valla;
-  for (const c of SEDE.canchas) for (const v of vallasDe(c.n)) {
-    const m = crearEspacio({ id: v.id, centro: P(v.x - 0.15, v.y, base + lado / 2), normal: new THREE.Vector3(-1, 0, 0), ancho: lado, alto: lado, numero: `${c.n}.${v.k}`, medida: '6 × 6 m', tipo: 'valla' });
-    m.userData.cancha = c.n; espacios.push(m); escena.add(m);
+  // ---------- espacios: en cada malla, 8 lonas para marcas; las 3 del centro son del club y no se venden
+  const espacios = [], zonas = [], resaltes = crearResaltes(), V6 = SEDE.valla, centroH = V6.arriba - V6.alto / 2, LADOS = Object.keys(SEDE.lados);
+  const todos = SEDE.canchas.flatMap((c) => LADOS.flatMap((l) => tramosDe(c.n, l)));
+  for (const v of todos) if (v.id) {
+    const m = crearEspacio({ id: v.id, centro: P(v.x, v.y, centroH), normal: new THREE.Vector3(-v.s, 0, 0), ancho: V6.ancho, alto: V6.alto, numero: `${v.cancha}${v.lado.toUpperCase()}.${v.k}`, medida: '6 × 2,5 m', tipo: 'valla', lona: true });
+    m.userData.cancha = v.cancha; espacios.push(m); escena.add(m);
+  }
+  { // las del club y el revés de todas (de espaldas se ve la tela, con el logo apenas marcado)
+    const hoja = new THREE.PlaneGeometry(V6.ancho, V6.alto), mm = new THREE.Matrix4(), q = new THREE.Quaternion(), uno = new THREE.Vector3(1, 1, 1), eje = new THREE.Vector3(0, 1, 0);
+    const colgar = (lista, mat, atras) => { const im = new THREE.InstancedMesh(hoja, mat, lista.length); lista.forEach((v, i) => im.setMatrixAt(i, mm.compose(P(v.x + (atras ? v.s * 0.05 : 0), v.y, centroH), q.setFromAxisAngle(eje, (atras ? v.s : -v.s) * Math.PI / 2), uno))); im.frustumCulled = false; escena.add(im); return im; };
+    for (const cual of ['inter', 'escudo']) {
+      const map = new THREE.TextureLoader().load(new URL(`../media/vallas/lona-${cual}.png`, import.meta.url).href); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+      colgar(todos.filter((v) => v.club === cual), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, toneMapped: false }));
+    }
+    colgar(todos, new THREE.MeshBasicMaterial({ color: 0xdcdcd6, transparent: true, opacity: 0.8, toneMapped: false, depthWrite: false }), true).renderOrder = 6;
   }
   const zona = (id, x0, x1, y0, y1, h) => { const z = crearZona({ id, centro: P((x0 + x1) / 2, (y0 + y1) / 2, h / 2), tam: new THREE.Vector3(x1 - x0, h, y1 - y0) }); zonas.push(z.caza); escena.add(z.caza, z.luz); };
   zona('administrativa', -4.6, 39.8, -16.5, 10, 11); { const e = SEDE.gimnasio; zona('gimnasio', e.x0 + 0.3, e.x1 - 0.2, e.y0 - 2, e.y1 + 1.2, e.alto + 1.6); } { const e = SEDE.graderia; zona('graderia', e.x0 + 0.2, e.x1 + 1, e.y0 - 3.6, e.y1 + 1, e.alto + 1); }
   for (const c of SEDE.canchas) zona('cancha-' + c.n, c.cx - c.largo / 2 - 2, c.cx + c.largo / 2 + 2, c.cy - c.ancho / 2 - 2, c.cy + c.ancho / 2 + 2, 1);
 
-  // ---------- entrenamiento: rondo y trote en la 1, partido en la 2, rondo en la 3 y trote en la 4
+  // ---------- entrenamiento: rondo y trote en la 1, partido en la 2, rondo en la 3, trote en la 4 y rondo en la 5
   const rojo = ['#a3182f', '#141416'], negro = ['#17181b', '#17181b'], peto = ['#2f6fb4', '#141416'], claro = ['#f1efe9', '#141416'];
-  const jug = crearJugadores(escena, { cuantos: 64, escala: 1.35, altura: 0.1, uniforme: (i) => (i < 9 ? rojo : i < 11 ? peto : i < 21 ? rojo : i < 43 ? ((i - 21) % 11 === 0 ? ['#d9a441', '#d9a441'] : i < 32 ? rojo : claro) : i < 52 ? peto : i < 54 ? rojo : i < 62 ? claro : negro) });
-  const [c1, c2, c3, c4] = SEDE.canchas, bola = () => crearBalon(escena, 0.26);
+  const jug = crearJugadores(escena, { cuantos: 75, escala: 1.35, altura: 0.1, uniforme: (i) => (i < 9 ? rojo : i < 11 ? peto : i < 21 ? rojo : i < 43 ? ((i - 21) % 11 === 0 ? ['#d9a441', '#d9a441'] : i < 32 ? rojo : claro) : i < 52 ? peto : i < 54 ? rojo : i < 62 ? claro : i < 64 ? negro : i < 73 ? rojo : peto) });
+  const [c1, c2, c3, c4, c5] = SEDE.canchas, bola = () => crearBalon(escena, 0.26);
   const quietos = [[c1.cx - 14, c1.cy + 6], [c2.cx - 4, c2.cy + 37]];
   const escenas = [
     rondo({ jugadores: jug, balon: bola(), desde: 0, cx: c1.cx - 8, cz: -(c1.cy - 2), r: 7, altura: 0.1 }), circuito({ jugadores: jug, desde: 11, cuantos: 10, cx: c1.cx + 22, cz: -(c1.cy - 2), rx: 18.5, rz: 22.5 }),
     partido({ jugadores: jug, balon: bola(), desde: 21, largo: 101, ancho: 64, altura: 0.1, aMundo: (u, v) => [c2.cx + u, -(c2.cy + v)] }),
     rondo({ jugadores: jug, balon: bola(), desde: 43, cx: c3.cx - 17, cz: -(c3.cy + 10), r: 8, altura: 0.1, semilla: 8 }), circuito({ jugadores: jug, desde: 54, cuantos: 8, cx: c4.cx - 8, cz: -c4.cy, rx: 31.5, rz: 23.5, vel: 3.9 }),
+    rondo({ jugadores: jug, balon: bola(), desde: 64, cx: c5.cx + 14, cz: -(c5.cy + 4), r: 8, altura: 0.1, semilla: 13 }),
     (t, dt) => quietos.forEach(([x, y], i) => jug.mover(62 + i, x + Math.sin(t * 0.2 + i) * 2, -y, dt)),
   ];
   const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches; let hecho = false;
@@ -296,23 +313,25 @@ export async function crear(lienzo) {
   // Se mira desde el occidente: el administrativo a la izquierda, las canchas en fila hacia la derecha y las vallas de frente
   const V = (pos, mira, fov, puntos, mas = {}) => ({ pos: P(...pos), mira: P(...mira), fov, puntos, ...mas, ...(mas.vertical ? { vertical: { pos: P(...mas.vertical[0]), mira: P(...mas.vertical[1]) } } : {}) });
   const caja8 = (x0, x1, y0, y1, h) => [x0, x1].flatMap((x) => [y0, y1].flatMap((y) => [P(x, y, 0), P(x, y, h)]));
-  const porId = Object.fromEntries(espacios.map((m) => [m.userData.id, m])), todo = [...caja8(-4, 178, -16, 10, 9), ...caja8(C0.cx - 52, C0.mx, C3.cy - 34, C0.cy + 34, 7)];
+  const porId = Object.fromEntries(espacios.map((m) => [m.userData.id, m])), todo = [...caja8(-4, 178, -16, 10, 9), ...caja8(C0.cx - MX, C0.cx + MX, CU.cy - 34, C0.cy + 34, 7)];
   const vistas = {
-    general: V([-165, -142, 100], [70, -185, 0], 48, todo, { aire: 0.97, vertical: [[-70, -560, 250], [80, -180, 0]] }),
-    cenital: V([69, -188, 400], [70, -188, 0], 36, todo),
-    canchas: V([-130, -196, 82], [70, -222, 0], 46, caja8(C0.cx - 50, C0.mx, C3.cy - 34, C0.cy + 34, 7), { aire: 1, vertical: [[-60, -560, 200], [60, -222, 0]] }),
+    general: V([-165, -178, 104], [70, -226, 0], 48, todo, { aire: 0.97, vertical: [[-70, -640, 280], [80, -220, 0]] }),
+    cenital: V([69, -229, 470], [70, -229, 0], 36, todo),
+    canchas: V([-130, -238, 88], [70, -264, 0], 46, caja8(C0.cx - MX, C0.cx + MX, CU.cy - 34, C0.cy + 34, 7), { aire: 1, vertical: [[-60, -640, 220], [60, -264, 0]] }),
     administrativa: V([-6, -62, 22], [20, -6, 4], 38, caja8(-4, 44, -18, 6, 9), { aire: 1.04 }),
     gimnasio: V([48, -62, 20], [74, 0, 5], 40, caja8(40, 108, -6, 6, 10)),
     graderia: V([118, -58, 16], [143, 0, 4], 40, caja8(108, 178, -5, 5, 8)),
   };
+  const anclas = { administrativa: P(18, -4, 12.5), gimnasio: P(74, 3, 13), graderia: P(143, 3, 10.5) };
   for (const c of SEDE.canchas) {
-    const ids = vallasDe(c.n).map((v) => v.id);
-    vistas['cancha-' + c.n] = V([c.cx - 34, c.cy - 16, 17], [c.mx, c.cy, 4], 38, ids.flatMap((id) => esquinas(porId[id])), { aire: 1.1, vertical: [[c.cx + 4, c.cy - 40, 13], [c.mx, c.cy, 4]] });
-    for (const v of vallasDe(c.n)) vistas[v.id] = V([c.cx + 18, v.y - 13, 6.5], [v.x, v.y, base + lado / 2 - 0.5], 34, esquinas(porId[v.id]), { aire: 1.75 });
+    anclas['cancha-' + c.n] = P(c.cx, c.cy, 2);
+    vistas['cancha-' + c.n] = V([c.cx - 92, c.cy - 46, 60], [c.cx, c.cy, 0], 40, caja8(c.cx - MX, c.cx + MX, c.cy - 34, c.cy + 34, 7), { aire: 1, vertical: [[c.cx - 62, c.cy - 74, 78], [c.cx, c.cy, 0]] });
+    for (const l of LADOS) {
+      const s = SEDE.lados[l], mx = c.cx + s * MX, vs = vallasDe(c.n, l), id = `malla-${c.n}-${l}`; anclas[id] = P(mx, c.cy, 9.4);
+      // de frente a la malla, desde la cancha; en el celular, más de lado para que la fila quepa en lo angosto
+      vistas[id] = V([mx - s * 52, c.cy - 20, 13], [mx, c.cy, 4], 38, vs.flatMap((v) => esquinas(porId[v.id])), { aire: 1.06, vertical: [[mx - s * 30, c.cy - 42, 12], [mx, c.cy, 4]] });
+      for (const v of vs) { vistas[v.id] = V([mx - s * 17, v.y - 7, 4], [mx, v.y, centroH - 0.6], 34, esquinas(porId[v.id]), { aire: 1.7 }); anclas[v.id] = P(v.x, v.y, V6.arriba + 1); }
+    }
   }
-  const anclas = {
-    administrativa: P(18, -4, 12.5), gimnasio: P(74, 3, 13), graderia: P(143, 3, 10.5), ...Object.fromEntries(SEDE.canchas.map((c) => ['cancha-' + c.n, P(c.cx, c.cy, 2)])),
-    ...Object.fromEntries(espacios.map((m) => [m.userData.id, m.position.clone().add(new THREE.Vector3(0, lado / 2 + 1.2, 0))])),
-  };
-  return armar({ renderer, escena, camara, controles, lienzo, vistas, espacios, zonas, resaltes, anclas, vida, limites: { x0: -20, x1: 185, y0: -390, y1: 24 } });
+  return armar({ renderer, escena, camara, controles, lienzo, vistas, espacios, zonas, resaltes, anclas, vida, limites: { x0: -20, x1: 185, y0: -472, y1: 24 } });
 }

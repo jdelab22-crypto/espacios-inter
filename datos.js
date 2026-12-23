@@ -50,13 +50,14 @@ const CANCHAS_SEDE = {
   1: { texto: 'La primera cancha, justo al frente del edificio administrativo.' },
   2: { texto: 'Cancha de trabajo táctico y físico, con carpas en el fondo.' },
   3: { texto: 'Cancha de fútbol 11 para el trabajo diario.' },
-  4: { texto: 'La cancha más lejana de los edificios.' },
+  4: { texto: 'Cancha de fútbol 11 para el trabajo diario, después de la 3.' },
+  5: { texto: 'La cancha más lejana de los edificios.' },
 };
 const sede = {
   general: {
     nombre: 'La Sede', ante: '01 — Sede deportiva', titulo: 'Donde se entrena el Inter',
-    texto: 'Un solo frente de edificios —administrativo, gimnasio y gradería— y al frente las 4 canchas en fila, con 24 vallas de 6 × 6 m en las mallas.',
-    corto: 'Tres edificios y cuatro canchas con vallas de 6 × 6 m. Escoge un lugar.',
+    texto: 'Un solo frente de edificios —administrativo, gimnasio y gradería— y al frente las 5 canchas en fila. Cada una tiene malla detrás de los dos arcos, con 8 vallas por malla: 80 en total.',
+    corto: 'Tres edificios y cinco canchas, con 8 vallas detrás de cada arco. Escoge un lugar.',
     hijos: ['administrativa', 'gimnasio', 'graderia', 'canchas'],
   },
   administrativa: {
@@ -96,28 +97,35 @@ const sede = {
     },
   },
   canchas: {
-    nombre: 'Canchas', ante: '4 canchas · 24 vallas', padre: 'general',
-    texto: 'Cuatro canchas de fútbol 11 al frente de los edificios, paralelas a ellos y en fila hacia el frente: la 1 frente al administrativo y cada una más lejos. En la malla alta detrás del arco del lado de la gradería caben 6 vallas de 6 × 6 m por cancha.',
-    hijos: ['cancha-1', 'cancha-2', 'cancha-3', 'cancha-4'],
+    nombre: 'Canchas', ante: '5 canchas · 80 vallas', padre: 'general',
+    texto: 'Cinco canchas de fútbol 11 al frente de los edificios, paralelas a ellos y en fila hacia el frente: la 1 frente al administrativo y cada una más lejos. Detrás de los dos arcos hay malla alta, con 8 vallas de marca en cada una.',
+    hijos: ['cancha-1', 'cancha-2', 'cancha-3', 'cancha-4', 'cancha-5'],
   },
 };
-for (const n of [1, 2, 3, 4]) {
+// cada cancha tiene dos mallas (una detrás de cada arco): 'a' del lado del administrativo y 'g' del lado de la gradería.
+// En cada malla hay 11 lonas: 8 para marcas (4 a cada lado) y las 3 del centro, que son del club.
+const LADOS = { a: ['Lado administrativo', 'del lado del administrativo'], g: ['Lado gradería', 'del lado de la gradería'] };
+for (const n of [1, 2, 3, 4, 5]) {
   const c = CANCHAS_SEDE[n];
   sede['cancha-' + n] = {
-    nombre: 'Cancha ' + n, ante: '6 vallas de 6 × 6 m', padre: 'canchas',
-    texto: `${c.texto} Detrás del arco del lado de la gradería, en la malla alta, van sus 6 vallas.`,
-    hijos: [1, 2, 3, 4, 5, 6].map((k) => `valla-${n}-${k}`),
-    ficha: { texto: c.texto, marcas: ['6 vallas de 6 × 6 m en la malla detrás del arco', 'Carpas y banderines de marca en entrenamientos', 'Visitas de clientes a un entrenamiento'], datos: [['Tipo', 'Fútbol 11'], ['Vallas', '6 de 6 × 6 m'], ['Medidas', 'Por confirmar']] },
-    fichaCerrada: true, // la ficha se abre con el botón "Ficha": primero se ven las vallas
+    nombre: 'Cancha ' + n, ante: '16 vallas · 8 detrás de cada arco', padre: 'canchas',
+    texto: `${c.texto} Tiene malla alta detrás de los dos arcos, con 8 vallas de marca en cada una.`,
+    hijos: Object.keys(LADOS).map((l) => `malla-${n}-${l}`),
+    ficha: { texto: c.texto, marcas: ['16 vallas: 8 detrás de cada arco', 'Carpas y banderines de marca en entrenamientos', 'Visitas de clientes a un entrenamiento'], datos: [['Tipo', 'Fútbol 11'], ['Vallas', '16 de 6 × 2,5 m'], ['Medidas', 'Por confirmar']] },
   };
-  for (let k = 1; k <= 6; k++) {
-    sede[`valla-${n}-${k}`] = {
-      nombre: `Valla ${n}.${k}`, ante: `Cancha ${n} · 6 × 6 m`, padre: 'cancha-' + n, publicidad: 'valla',
+  for (const [l, [lado, delLado]] of Object.entries(LADOS)) {
+    sede[`malla-${n}-${l}`] = {
+      nombre: lado, enLista: `Cancha ${n} · ${lado.toLowerCase()}`, ante: `Cancha ${n} · 8 vallas de 6 × 2,5 m`, padre: 'cancha-' + n, publicidad: 'valla',
+      texto: `La malla detrás del arco de la cancha ${n}, ${delLado}: 8 vallas de marca, 4 a cada lado, con el nombre y el escudo del club al centro.`,
+      hijos: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => `valla-${n}-${l}-${k}`),
+    };
+    for (let k = 1; k <= 8; k++) sede[`valla-${n}-${l}-${k}`] = {
+      nombre: `Valla ${n}${l.toUpperCase()}.${k}`, ante: `Cancha ${n} · ${lado.toLowerCase()} · 6 × 2,5 m`, padre: `malla-${n}-${l}`, publicidad: 'valla',
       ficha: {
         vacia: 'Espacio disponible',
-        texto: `Valla de 6 × 6 m en la malla alta detrás del arco de la cancha ${n}, del lado de la gradería. Se ve en cada entrenamiento, en las tomas de dron y en el contenido del club desde la sede.`,
-        marcas: ['Lona impresa de 6 × 6 m', 'Visible desde la cancha, la gradería y el dron', 'Se puede tomar sola, por cancha (6) o toda la malla (24)'],
-        datos: [['Medida', '6 × 6 m'], ['Ubicación', `Cancha ${n} · posición ${k}`], ['Estado', 'Disponible']],
+        texto: `Lona de 6 × 2,5 m en lo alto de la malla, detrás del arco de la cancha ${n}, ${delLado}. Fondo blanco con el logo en negro, como todas las de la sede. Se ve en cada entrenamiento y en el contenido del club.`,
+        marcas: ['Lona blanca con tu logo en negro', 'De fondo en entrenamientos, fotos y videos', 'Se puede tomar sola, por malla (8) o por cancha (16)'],
+        datos: [['Medida', '6 × 2,5 m (por confirmar)'], ['Ubicación', `Cancha ${n} · ${lado.toLowerCase()} · ${k} de 8`], ['Estado', 'Disponible']],
       },
     };
   }
